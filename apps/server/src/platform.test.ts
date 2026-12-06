@@ -283,7 +283,7 @@ describe('worker polls', () => {
     try {
       const own = await Runtime.create({ storage: memoryStorage() })
       const server = buildServer(own)
-      const poll = async () => (await server.inject({ method: 'POST', url: '/api/jobs/poll', headers: { 'x-user-id': 'u_avery' }, payload: { serviceId: 'svc_erp', workerId: 'erp-slow', max: 10, leaseSeconds: 5 } })).json() as { jobs: Array<{ id: string }> }
+      const poll = async () => (await server.inject({ method: 'POST', url: '/api/jobs/poll', headers: { 'x-user-id': 'u_avery' }, payload: { serviceId: 'svc_erp', workerId: 'erp-slow', max: 10, leaseSeconds: 5 } })).json() as { jobs: Array<{ id: string; itemId: string; lease: number }> }
       const created = await server.inject({ method: 'POST', url: '/api/apps/app_invoice/items', headers: as('u_maya'), payload: { workflowId: 'w_invoice', data: { f_invno: 'LEASE-1' } } })
       expect(created.statusCode).toBe(201)
       const [job] = (await poll()).jobs
@@ -291,7 +291,8 @@ describe('worker polls', () => {
       expect((await poll()).jobs).toEqual([])
       // Nothing ticks (the runtime isn't started): only wall time passes.
       vi.setSystemTime(Date.now() + 10_000)
-      expect((await poll()).jobs.map((j) => j.id)).toEqual([job!.id])
+      // The same job, under its next lease.
+      expect((await poll()).jobs.map((j) => [j.itemId, j.lease])).toEqual([[job!.itemId, job!.lease + 1]])
       await server.close()
       await own.stop()
     } finally {
@@ -303,7 +304,7 @@ describe('worker polls', () => {
     try {
       const own = await Runtime.create({ storage: memoryStorage(), timeScale: 60 })
       const server = buildServer(own)
-      const poll = async () => (await server.inject({ method: 'POST', url: '/api/jobs/poll', headers: { 'x-user-id': 'u_avery' }, payload: { serviceId: 'svc_erp', workerId: 'erp-scaled', max: 10, leaseSeconds: 60 } })).json() as { jobs: Array<{ id: string }> }
+      const poll = async () => (await server.inject({ method: 'POST', url: '/api/jobs/poll', headers: { 'x-user-id': 'u_avery' }, payload: { serviceId: 'svc_erp', workerId: 'erp-scaled', max: 10, leaseSeconds: 60 } })).json() as { jobs: Array<{ id: string; itemId: string; lease: number }> }
       const created = await server.inject({ method: 'POST', url: '/api/apps/app_invoice/items', headers: as('u_maya'), payload: { workflowId: 'w_invoice', data: { f_invno: 'SCALE-1' } } })
       expect(created.statusCode).toBe(201)
       const [job] = (await poll()).jobs
@@ -312,7 +313,8 @@ describe('worker polls', () => {
       vi.setSystemTime(Date.now() + 10_000)
       expect((await poll()).jobs).toEqual([])
       vi.setSystemTime(Date.now() + 51_000)
-      expect((await poll()).jobs.map((j) => j.id)).toEqual([job!.id])
+      // The same job, under its next lease.
+      expect((await poll()).jobs.map((j) => [j.itemId, j.lease])).toEqual([[job!.itemId, job!.lease + 1]])
       await server.close()
       await own.stop()
     } finally {

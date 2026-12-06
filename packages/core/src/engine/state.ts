@@ -61,6 +61,11 @@ export interface Token {
   /** Live mode: the worker that claimed this job, and until when (sim minute). */
   workerId?: string
   leaseUntil?: number
+  /**
+   * Live mode: how many times a worker has taken a job on this branch. It only ever grows, so a
+   * job's answer names the lease it was taken under, and one from an earlier lease is refused.
+   */
+  lease?: number
   /** Automated step: which attempt is running (retries). */
   attempt?: number
   /** Automated step being done by a person (automation failed or an administrator reassigned it). */

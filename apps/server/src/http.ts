@@ -1001,20 +1001,23 @@ export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInsta
       // cache can still lead to a commit that claims nothing (another replica took the job): harmless.
       if (!(await rt.read(a.id, (sim) => activeTokens(sim).some((t) => openJob(sim, t, b.serviceId, rt.clockNow(a.id)))))) continue
       const got = await rt.run(a.id, (sim, ctx) => pollJobs(sim, ctx, b.serviceId, b.workerId, b.max - jobs.length, lease))
-      jobs.push(...got.map((j) => ({ ...j, id: `${a.id}:${j.id}`, appId: a.id })))
+      // The id names the lease, so an answer from a lease that ran out (and went to another worker) is refused.
+      jobs.push(...got.map((j) => ({ ...j, id: `${a.id}:${j.id}:${j.lease}`, appId: a.id })))
     }
     return { jobs }
   })
 
+  /** A job id is `appId:tokenId:lease`. Without a lease it matches no job (lease 0 is never given out). */
   function jobParams(req: FastifyRequest) {
     const { jobId } = z.object({ jobId: z.string() }).parse(req.params)
-    const at = jobId.indexOf(':')
-    if (at < 1) throw new NotFound('Unknown job.')
-    return { appId: jobId.slice(0, at), tokenId: jobId.slice(at + 1) }
+    const [appId, tokenId, lease, ...rest] = jobId.split(':')
+    if (!appId || !tokenId || rest.length) throw new NotFound('Unknown job.')
+    const n = Number(lease)
+    return { appId, tokenId, lease: Number.isInteger(n) && n > 0 ? n : 0 }
   }
 
   app.post('/api/jobs/:jobId/complete', async (req, reply) => {
-    const { appId, tokenId } = jobParams(req)
+    const { appId, tokenId, lease } = jobParams(req)
     const { outputs } = z.object({ outputs: z.record(z.string(), z.unknown()).default({}) }).parse(req.body ?? {})
     const user = who(req)
     // A job's result may put files on the item (a generated letter): the same rules as a person's.
@@ -1022,21 +1025,21 @@ export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInsta
     const done = await rt.run(appId, (sim, ctx) => {
       const serviceId = jobService(sim, tokenId)
       if (serviceId && !mayWork(serviceId, user)) return refuse(403, workersOnly)
-      return completeJob(sim, ctx, tokenId, taken.outputs)
+      return completeJob(sim, ctx, tokenId, taken.outputs, lease)
     })
     if (done === true && taken.itemId) await keepFiles(appId, taken.itemId, taken.ids)
     if (typeof done === 'object') return send(reply, done)
-    return done ? reply.send({ ok: true }) : reply.code(410).send({ ok: false, error: 'That job is no longer open (finished, cancelled or taken over by a person).' })
+    return done ? reply.send({ ok: true }) : reply.code(410).send({ ok: false, error: 'That job is no longer open (finished, cancelled, taken over by a person, or its lease ran out and another worker took it).' })
   })
 
   app.post('/api/jobs/:jobId/fail', async (req, reply) => {
-    const { appId, tokenId } = jobParams(req)
+    const { appId, tokenId, lease } = jobParams(req)
     const { error } = z.object({ error: z.string().default('failed') }).parse(req.body ?? {})
     const user = who(req)
     const done = await rt.run(appId, (sim, ctx) => {
       const serviceId = jobService(sim, tokenId)
       if (serviceId && !mayWork(serviceId, user)) return refuse(403, workersOnly)
-      return failJob(sim, ctx, tokenId, error)
+      return failJob(sim, ctx, tokenId, error, lease)
     })
     if (typeof done === 'object') return send(reply, done)
     return done ? reply.send({ ok: true }) : reply.code(410).send({ ok: false, error: 'That job is no longer open.' })

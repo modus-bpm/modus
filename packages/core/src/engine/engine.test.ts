@@ -774,6 +774,49 @@ describe('live mode', () => {
     expect(t.manual).toBe(true) // onFailure: manual → AP Exceptions
     expect(t.state).toBe('assigned')
   })
+
+  it('takes an answer only from the lease a job is under now', () => {
+    const ctx = liveInvoice()
+    const sim = newSim('app_invoice')
+    const o = createObject(sim, ctx, 'w_invoice', { f_lines: lines(420), f_po: 'PO-9' }, 'u_maya')!
+    advance(sim, ctx, 1)
+    const [first] = pollJobs(sim, ctx, 'svc_erp', 'w1', 1, 5)
+    advance(sim, ctx, 6) // w1's lease runs out, and w2 takes the job
+    const [again] = pollJobs(sim, ctx, 'svc_erp', 'w2')
+    expect(again!.id).toBe(first!.id)
+    expect(again!.lease).toBeGreaterThan(first!.lease)
+    // w1 answers late: refused either way, and the job stays w2's.
+    expect(completeJob(sim, ctx, first!.id, { matched: true }, first!.lease)).toBe(false)
+    expect(failJob(sim, ctx, first!.id, 'late', first!.lease)).toBe(false)
+    expect(o.tokens[0]!).toMatchObject({ nodeId: 'n_capture', workerId: 'w2' })
+    expect(completeJob(sim, ctx, again!.id, { matched: true }, again!.lease)).toBe(true)
+    expect(o.tokens[0]!.nodeId).toBe('n_clerk')
+  })
+
+  it('still takes a late answer while nobody else has taken the job', () => {
+    const ctx = liveInvoice()
+    const sim = newSim('app_invoice')
+    const o = createObject(sim, ctx, 'w_invoice', { f_lines: lines(420), f_po: 'PO-9' }, 'u_maya')!
+    advance(sim, ctx, 1)
+    const [job] = pollJobs(sim, ctx, 'svc_erp', 'w1', 1, 5)
+    advance(sim, ctx, 60)
+    expect(completeJob(sim, ctx, job!.id, { matched: true }, job!.lease)).toBe(true)
+    expect(o.tokens[0]!.nodeId).toBe('n_clerk')
+  })
+
+  it('never takes an answer meant for an earlier attempt', () => {
+    const ctx = liveInvoice()
+    const sim = newSim('app_invoice')
+    const o = createObject(sim, ctx, 'w_invoice', { f_lines: lines(420) }, 'u_maya')!
+    advance(sim, ctx, 1)
+    const [first] = pollJobs(sim, ctx, 'svc_erp', 'w1')
+    expect(failJob(sim, ctx, first!.id, 'timed out', first!.lease)).toBe(true) // retried
+    const [retry] = pollJobs(sim, ctx, 'svc_erp', 'w2')
+    expect(retry!.attempt).toBe(2)
+    expect(completeJob(sim, ctx, first!.id, { matched: true }, first!.lease)).toBe(false)
+    expect(o.tokens[0]!.nodeId).toBe('n_capture')
+    expect(completeJob(sim, ctx, retry!.id, { matched: true }, retry!.lease)).toBe(true)
+  })
 })
 
 // ---------- Full simulations of the sample apps ----------
