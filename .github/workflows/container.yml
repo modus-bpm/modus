@@ -77,7 +77,10 @@ jobs:
         env:
           REF: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
         run: |
-          docker run -d --name modus -p 8787:8787 "$REF"
+          # Sign-in off where other machines could reach it: the server must refuse to start.
+          if docker run --rm "$REF" >refused.log 2>&1; then echo "started with MODUS_AUTH=none on 0.0.0.0"; exit 1; fi
+          grep -q 'MODUS_AUTH=none on HOST=0.0.0.0' refused.log
+          docker run -d --name modus -p 127.0.0.1:8787:8787 -e MODUS_PUBLISHED_HOST=127.0.0.1 "$REF"
           for _ in $(seq 1 30); do curl -fsS localhost:8787/api/ready && break; sleep 1; done
           curl -fsS localhost:8787/api/health
           curl -fsS localhost:8787/ | grep -q 'id="root"'

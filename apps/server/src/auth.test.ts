@@ -345,9 +345,23 @@ describe('people and sign-in names', () => {
 })
 
 describe('sign-in configuration', () => {
-  it('defaults to none, and warns when that is reachable from elsewhere', () => {
+  it('defaults to none on loopback', () => {
     expect(loadConfig({}).config.auth.auth).toEqual({ mode: 'none' })
-    expect(loadConfig({ HOST: '0.0.0.0' }).warnings.join(' ')).toMatch(/MODUS_AUTH=none: anyone who can reach this server/)
+    for (const HOST of ['127.0.0.1', 'localhost', '::1', '127.0.0.2']) expect(loadConfig({ HOST }).warnings).toEqual([])
+  })
+
+  it('refuses to start with sign-in off where other machines can reach it', () => {
+    for (const HOST of ['0.0.0.0', '::', '192.168.1.20', 'modus.example.org']) {
+      expect(() => loadConfig({ HOST })).toThrow(ConfigError)
+      expect(() => loadConfig({ HOST, MODUS_AUTH: 'none' })).toThrow(/MODUS_AUTH=none on HOST=.*anyone who can reach this server could act as anyone/)
+    }
+  })
+
+  it('starts with sign-in off in a container published only on loopback', () => {
+    expect(loadConfig({ HOST: '0.0.0.0', MODUS_PUBLISHED_HOST: '127.0.0.1' }).config.auth.auth).toEqual({ mode: 'none' })
+    expect(loadConfig({ HOST: '0.0.0.0', MODUS_PUBLISHED_HOST: 'localhost' }).warnings).toEqual([])
+    expect(() => loadConfig({ HOST: '0.0.0.0', MODUS_PUBLISHED_HOST: '0.0.0.0' })).toThrow(/MODUS_AUTH=none on HOST=0\.0\.0\.0, published on 0\.0\.0\.0/)
+    expect(() => loadConfig({ HOST: '0.0.0.0', MODUS_PUBLISHED_HOST: '' })).toThrow(ConfigError)
   })
 
   it('needs a password for password, and warns about a missing session secret', () => {

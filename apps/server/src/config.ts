@@ -69,6 +69,8 @@ const env = z.object({
    * `oidc`: people sign in with an identity provider, and the server knows who each one is.
    */
   MODUS_AUTH: z.enum(['none', 'password', 'oidc']).default('none'),
+  /** In a container: the host address its port is published on (Compose sets it). Loopback lets MODUS_AUTH=none start with HOST=0.0.0.0. */
+  MODUS_PUBLISHED_HOST: z.string().optional(),
   /** The shared password for MODUS_AUTH=password. */
   MODUS_AUTH_PASSWORD: z.string().min(8).optional(),
   /** Signs the sign-in cookies. Unset: a random one per start, so sign-ins end at a restart and servers don't accept each other's. */
@@ -195,7 +197,16 @@ export function loadConfig(
     if (!admins.length) warnings.push('MODUS_OIDC_ADMINS is empty: only people whose sign-in name is already in the design can sign in.')
   } else {
     mode = { mode: 'none' }
-    if (!['127.0.0.1', 'localhost', '::1'].includes(e.HOST)) warnings.push('MODUS_AUTH=none: anyone who can reach this server can act as anyone, administrators included. Set MODUS_AUTH=password or oidc before exposing it.')
+    // Where other machines could reach it, nobody would have to sign in to act as anyone: refuse to start.
+    const reachable = e.MODUS_PUBLISHED_HOST ?? e.HOST
+    if (!isLoopback(reachable)) {
+      const where = e.MODUS_PUBLISHED_HOST ? `HOST=${e.HOST}, published on ${e.MODUS_PUBLISHED_HOST}` : `HOST=${e.HOST}`
+      throw new ConfigError(
+        `MODUS_AUTH=none on ${where}: anyone who can reach this server could act as anyone, administrators included. ` +
+          'Set MODUS_AUTH=password or oidc (docs/DEPLOYMENT.md, "Sign-in"). ' +
+          'In a container published only on this machine (docker run -p 127.0.0.1:8787:8787), set MODUS_PUBLISHED_HOST=127.0.0.1.',
+      )
+    }
     if (e.MODUS_AUTH_PASSWORD) warnings.push('MODUS_AUTH_PASSWORD is ignored: MODUS_AUTH=none.')
   }
   if (mode.mode !== 'none' && !e.MODUS_SESSION_SECRET) warnings.push('MODUS_SESSION_SECRET is not set: sign-ins end when this server restarts, and several servers won’t accept each other’s.')
@@ -234,6 +245,12 @@ export function loadConfig(
     },
     warnings,
   }
+}
+
+/** Only this machine can connect: 127.0.0.0/8, ::1 or localhost. */
+function isLoopback(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  return h === 'localhost' || h === '::1' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)
 }
 
 /** Where a database URL points (host, port, database), without the user name or password. */

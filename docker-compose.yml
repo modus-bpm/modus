@@ -10,11 +10,13 @@
 # does not use it yet. The keycloak profile is an identity provider for trying
 # MODUS_AUTH=oidc with a server run on your machine (docs/DEPLOYMENT.md, "Sign-in").
 #
-# Sign-in: MODUS_AUTH=none by default, so anyone who can reach port 8787 can act as
-# anyone. For a demo others can reach, put in .env:
+# Sign-in: MODUS_AUTH=none by default, which trusts whoever calls, so port 8787 is
+# published on this machine only (127.0.0.1). To let other machines reach it, put in .env:
+#   MODUS_BIND=0.0.0.0
 #   MODUS_AUTH=password
 #   MODUS_AUTH_PASSWORD=<a password to hand out>
 #   MODUS_SESSION_SECRET=<32+ random characters>
+# With MODUS_BIND off loopback and MODUS_AUTH=none, Modus BPM refuses to start.
 #
 # Secrets come from your shell or an untracked .env file next to this one,
 # never from this file: ANTHROPIC_API_KEY=... docker compose up
@@ -29,8 +31,10 @@ services:
     build: .
     image: modus:local
     ports:
-      - '${MODUS_PORT:-8787}:8787'
+      - '${MODUS_BIND:-127.0.0.1}:${MODUS_PORT:-8787}:8787'
     environment:
+      # Where the port above is published, so the server knows who can reach it. Keep the two in step.
+      MODUS_PUBLISHED_HOST: ${MODUS_BIND:-127.0.0.1}
       TIME_SCALE: ${TIME_SCALE:-1}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Optional: turns on the language-model assistant (built-in assistant otherwise).
@@ -65,8 +69,12 @@ services:
   # modus-2:
   #   image: modus:local
   #   ports:
-  #     - '${MODUS_2_PORT:-8788}:8787'
+  #     - '${MODUS_BIND:-127.0.0.1}:${MODUS_2_PORT:-8788}:8787'
   #   environment:
+  #     MODUS_PUBLISHED_HOST: ${MODUS_BIND:-127.0.0.1}
+  #     MODUS_AUTH: ${MODUS_AUTH:-none}
+  #     MODUS_AUTH_PASSWORD: ${MODUS_AUTH_PASSWORD:-}
+  #     MODUS_SESSION_SECRET: ${MODUS_SESSION_SECRET:-}
   #     TIME_SCALE: ${TIME_SCALE:-1}
   #     LOG_LEVEL: ${LOG_LEVEL:-info}
   #     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

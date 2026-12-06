@@ -19,9 +19,9 @@ not days. An architecture review on November 13, 2026 set the order:
 2. **State that survives upgrades, and jobs that cannot be answered twice.** Stamp stored state
    with its version and refuse to start on a mismatch; check a job's completion against the
    attempt it was leased for; accept an idempotency key on creates.
-3. **Running one deployment**: backups and restore, upgrades,
-   a metrics endpoint, and refusing to serve strangers with sign-in off (pulled forward from M6
-   and M2).
+3. **Running one deployment**: backups and restore, upgrades and
+   a metrics endpoint. *Done: the server refuses to start with sign-in off where other machines
+   can reach it, and Compose publishes on `127.0.0.1` (pulled forward from M2).*
 
 Done first:
 

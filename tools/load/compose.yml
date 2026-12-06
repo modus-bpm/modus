@@ -20,6 +20,8 @@ x-modus: &modus
     # 3 servers x 20 stays well under max_connections, with room for setup and psql.
     DB_POOL_MAX: 20
     STATIC_DIR: /app/public
+    # Sign-in off (x-user-id): the servers are reached only through nginx on 127.0.0.1.
+    MODUS_PUBLISHED_HOST: 127.0.0.1
     # The image's DATA_DIR only draws a warning with Postgres.
     DATA_DIR: ''
     # No key: the built-in assistant, never a paid model, under load.
