@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createObject, newSim } from '@modus-bpm/core'
+import { createObject, newSim, STATE_FORMAT, StateTooNew } from '@modus-bpm/core'
 import { seedDesign } from '@modus-bpm/core/model/seed'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { memoryStorage } from './adapters/memory'
@@ -443,5 +443,42 @@ describe('runtime', () => {
     expect(vi.getTimerCount()).toBe(1)
     await rt.stop()
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('the stored state format', () => {
+  /** Another server, of a newer release, commits a state in a format this one doesn't know. */
+  async function newerRelease(storage: Storage) {
+    const s = (await storage.state.load('app_invoice'))!
+    await storage.transact('app_invoice', s.version, () => ({ value: undefined, write: { state: { ...s.state, format: STATE_FORMAT + 1 }, entries: [], items: [], outbox: [], tickedAt: Date.now() } }))
+  }
+
+  it('is stamped on every commit', async () => {
+    const storage = memoryStorage()
+    const rt = await Runtime.create({ storage })
+    await make(rt, 'FMT-1')
+    expect((await storage.state.load('app_invoice'))!.state.format).toBe(STATE_FORMAT)
+    await rt.stop()
+  })
+
+  it('stops a server starting on a state a newer release wrote', async () => {
+    const storage = memoryStorage()
+    const rt = await Runtime.create({ storage })
+    await make(rt, 'FMT-2')
+    await rt.stop()
+    await newerRelease(storage)
+    await expect(Runtime.create({ storage })).rejects.toThrow(StateTooNew)
+  })
+
+  it('refuses a newer release’s commit while running, keeping the state it had', async () => {
+    const storage = memoryStorage()
+    const errors: unknown[] = []
+    const rt = await Runtime.create({ storage, onError: (err) => void errors.push(err) })
+    await make(rt, 'FMT-3')
+    const had = rt.read('app_invoice', (sim) => Object.keys(sim.objects).length)
+    await newerRelease(storage)
+    await expect(make(rt, 'FMT-4')).rejects.toThrow(StateTooNew)
+    expect(await rt.read('app_invoice', (sim) => [Object.keys(sim.objects).length, sim.format])).toEqual([await had, STATE_FORMAT])
+    await rt.stop()
   })
 })

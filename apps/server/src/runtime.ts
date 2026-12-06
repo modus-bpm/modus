@@ -16,7 +16,24 @@
 // reload, and a command whose server holds an older design reloads it before it runs.
 
 import { randomUUID } from 'node:crypto'
-import { advance, buildIndex, changedItems, changesBetween, copyState, type Ctx, type Design, ensureVersions, type Id, newSim, projectItem, type ProjectedItem, type SimState, withChanges } from '@modus-bpm/core'
+import {
+  advance,
+  buildIndex,
+  changedItems,
+  changesBetween,
+  checkStateFormat,
+  copyState,
+  type Ctx,
+  type Design,
+  ensureVersions,
+  type Id,
+  newSim,
+  projectItem,
+  type ProjectedItem,
+  type SimState,
+  STATE_FORMAT,
+  withChanges,
+} from '@modus-bpm/core'
 import { seedDesign } from '@modus-bpm/core/model/seed'
 import { type ChangeNotice, type Deliveries, type Files, type Storage, StorageBusy } from './ports'
 
@@ -128,6 +145,8 @@ export class Runtime {
         await rt.serial(app.id, async () => {
           const s = await storage.state.load(app.id)
           if (!s) return
+          // Written by a newer release: refuse to start rather than misread it.
+          checkStateFormat(s.state.format, app.id)
           rt.adopt(app.id, { version: s.version, sim: s.state, tickedAt: s.tickedAt })
           // Projections arrived after this state was first written: fill them in once.
           if (Object.keys(s.state.objects).length && !(await storage.projections.any(app.id))) await rt.backfill(app.id)
@@ -396,6 +415,8 @@ export class Runtime {
             ctx = this.ctx(appId)
           }
           // Another server committed since our version: what it changed, applied to the cached state.
+          // A newer release's commit is refused, and this server keeps the state it had.
+          if (stored.changes) checkStateFormat(stored.changes.state.format, appId)
           if (stored.changes) fresh = { version: stored.version, sim: withChanges(cached.sim, stored.changes), tickedAt: stored.tickedAt }
           const before = fresh?.sim ?? cached.sim
           sim = copyState(before)
@@ -425,6 +446,7 @@ export class Runtime {
           // Never write a clock time earlier than the stored one (another server's clock may run ahead).
           // Part way: the clock time is how far it got, so the next piece starts from there.
           tickedAt = behind ? last! + (caught / this.opts.timeScale) * 60_000 : Math.max(now, last ?? now)
+          sim.format = STATE_FORMAT
           return { value, write: { state: sim, entries: c.entries, items, outbox: c.outbox, tickedAt } }
         } catch (err) {
           failed = { err }
@@ -477,6 +499,7 @@ export class Runtime {
       // Only what changed since the cached version: the rest of the state and the items written since.
       const s = await this.opts.storage.state.since(appId, was.version)
       if (!s?.changes) return
+      checkStateFormat(s.changes.state.format, appId)
       const sim = withChanges(was.sim, s.changes)
       if (!this.adopt(appId, { version: s.version, sim, tickedAt: s.tickedAt })) return
       // The notice's items cover the state only when it is the one commit between the cache and storage.
@@ -492,13 +515,14 @@ export class Runtime {
     let sim = cached.sim
     let tickedAt: number | undefined
     const r = await this.opts.storage.transact(appId, cached.version, (stored) => {
+      if (stored.changes) checkStateFormat(stored.changes.state.format, appId)
       sim = stored.changes ? withChanges(cached.sim, stored.changes) : cached.sim
       tickedAt = stored.tickedAt ?? Date.now()
       const idx = buildIndex(ctx)
       const items = Object.keys(sim.objects)
         .map((id) => projectItem(sim, ctx, id, idx))
         .filter((p): p is ProjectedItem => !!p)
-      return { value: undefined, write: { state: sim, entries: [], items, outbox: [], tickedAt: tickedAt! } }
+      return { value: undefined, write: { state: { ...sim, format: STATE_FORMAT }, entries: [], items, outbox: [], tickedAt: tickedAt! } }
     })
     this.adopt(appId, { version: r.version, sim, tickedAt })
   }

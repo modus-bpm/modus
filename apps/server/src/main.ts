@@ -6,6 +6,7 @@
 //
 // Every setting is described in src/config.ts and docs/DEPLOYMENT.md.
 
+import { StateTooNew } from '@modus-bpm/core'
 import { memoryStorage } from './adapters/memory'
 import { postgresStorage } from './adapters/postgres'
 import { anthropicModel } from './assistant'
@@ -41,11 +42,20 @@ if (config.db.dialect === 'postgres') {
   storage = memoryStorage(config.dataDir)
 }
 
-const runtime = await Runtime.create({
-  storage,
-  timeScale: config.timeScale,
-  onError: (err, during) => server.log.error({ err }, during === 'subscriber' ? 'A change subscriber failed' : `${during} failed; retrying`),
-})
+let runtime: Runtime
+try {
+  runtime = await Runtime.create({
+    storage,
+    timeScale: config.timeScale,
+    onError: (err, during) => server.log.error({ err }, during === 'subscriber' ? 'A change subscriber failed' : `${during} failed; retrying`),
+  })
+} catch (err) {
+  // A state a newer release wrote: say what to do, without a stack trace.
+  if (!(err instanceof StateTooNew)) throw err
+  console.error(err.message)
+  await storage.close?.()
+  process.exit(1)
+}
 runtime.start()
 
 const DAY = 24 * 60 * 60_000

@@ -220,8 +220,29 @@ export interface Flight {
   reject: boolean
 }
 
+/**
+ * The shape of a stored state and its items. Raise it when a release changes that shape in a way an
+ * older release would misread, and bring older states up to it where they are loaded. A server
+ * refuses a state stamped with a higher number than its own: a newer release wrote it.
+ */
+export const STATE_FORMAT = 1
+
+/** A stored state written by a newer release than this one. */
+export class StateTooNew extends Error {}
+
+/** Refuse a state stored in a newer format than this release's. Unstamped states are format 1. */
+export function checkStateFormat(format: number | undefined, appId: Id): void {
+  if ((format ?? 1) <= STATE_FORMAT) return
+  throw new StateTooNew(
+    `The stored state of ${appId} is in format ${format}, written by a newer release of Modus BPM; this server reads format ${STATE_FORMAT} and older. ` +
+      'Upgrade this server to the release that wrote it (or restore a backup from before the upgrade).',
+  )
+}
+
 export interface SimState {
   appId: Id
+  /** The format it was stored in (STATE_FORMAT when written); absent before formats were stamped. */
+  format?: number
   clock: number
   rng: number
   seq: number

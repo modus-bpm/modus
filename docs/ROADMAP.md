@@ -15,11 +15,11 @@ not days. An architecture review on November 13, 2026 set the order:
    only the items in flight and the ones it changes, not every finished item (measured at 30,000
    items, 28,600 of them finished: from about 88 ms of copying and comparing per command to 13 ms).*
    Still to do: finished items stay in memory for good. Move them out of the working state.
-2. **State that survives upgrades, and jobs that cannot be answered twice.** Stamp stored state
-   with its version and refuse to start on a mismatch. *Done: a job's answer is checked against
-   the lease it was taken under, so a worker whose lease ran out (and went to another worker) is
-   refused, and so is an answer meant for an earlier attempt; and creates accept an
-   `Idempotency-Key`, so a retried create makes one item.*
+2. **State that survives upgrades, and jobs that cannot be answered twice.** *Done: stored state
+   is stamped with its format, and a server refuses to start on (or apply) a state a newer release
+   wrote; a job's answer is checked against the lease it was taken under, so a worker whose lease
+   ran out (and went to another worker) is refused, and so is an answer meant for an earlier
+   attempt; and creates accept an `Idempotency-Key`, so a retried create makes one item.*
 3. **Running one deployment**: backups and restore, upgrades and
    a metrics endpoint. *Done: the server refuses to start with sign-in off where other machines
    can reach it, and Compose publishes on `127.0.0.1` (pulled forward from M2).*
