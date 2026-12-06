@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { seedDesign } from '../model/seed'
 import { publishWorkflow } from '../model/versions'
 import type { Id } from '../model/types'
-import { activeTokens, advance, burst, completeJob, type Ctx, failJob, newSim, pollJobs, type SimState, type Token, workStepOf, buildIndex } from './engine'
+import { activeTokens, advance, burst, completeJob, type Ctx, failJob, newSim, pollJobs, type SimObject, type SimState, type Token, workStepOf, buildIndex } from './engine'
 import { generateData } from './generate'
 import {
   adminAssign,
@@ -67,7 +67,7 @@ function twice(start: SimState, steps: number, command: (sim: SimState, step: nu
     // write; a missing one, a change), and they rebuild the state, item order included.
     const now = new Map(Object.entries(copied.objects).map(([id, o]) => [id, JSON.stringify(o)]))
     const ids = changedItems(before, copied)
-    expect(ids).toEqual([...now].filter(([id, text]) => serialized.get(id) !== text).map(([id]) => id))
+    expect([...ids].sort()).toEqual([...now].filter(([id, text]) => serialized.get(id) !== text).map(([id]) => id).sort())
     serialized = now
     const rebuilt = withChanges(before, { state: withoutItems(copied), objects: ids.map((id) => copied.objects[id]!) })
     expect(JSON.stringify(rebuilt)).toBe(JSON.stringify(copied))
@@ -192,6 +192,16 @@ describe('copyState', () => {
       (s) => token(s) && superviseRetry(s, ctx, token(s)!.id, admin),
       (s) => superviseRedistribute(s, ctx, c.pick(userSteps)!, admin),
       (s) => item(s) && setExpedite(s, ctx, item(s)!, admin, c.next() < 0.7, 'deadline'),
+      // Finished items: an administrator corrects one, a requester changes one's priority.
+      (s) => {
+        const id = c.pick(Object.keys(s.objects).filter((id) => s.objects[id]!.status !== 'active'))
+        if (id) adminUpdateData(s, ctx, id, patch(s, id))
+      },
+      (s) => {
+        const id = c.pick(Object.keys(s.objects))
+        if (id) workSetPriority(s, ctx, id, s.objects[id]!.createdBy, c.pick(['low', 'normal', 'high', 'urgent'] as const)!)
+      },
+      (s) => item(s) && adminCancel(s, ctx, c.pick(Object.keys(s.objects))!, 'withdrawn again'),
     ]
     const { copied, cloned } = twice(sim, 1500, (s, step) => {
       // Both runs make the same choices: rewind the chooser to this step's seed.
@@ -263,5 +273,69 @@ describe('changedItems', () => {
     const after = copyState(before)
     delete after.objects[Object.keys(after.objects)[0]!]
     expect(() => changedItems(before, after)).toThrow(/removed an item/)
+  })
+})
+
+describe('finished items', () => {
+  const app = design.apps.find((a) => a.id === 'app_invoice')!
+  const ctx: Ctx = { app, users: design.users, groups: design.groups, services: design.services, live: true }
+  /** Three items, the first two finished (moved to the end step), the third in flight. */
+  function three() {
+    const sim = newSim(app.id, 7)
+    sim.arrivals = false
+    burst(sim, ctx, 'w_invoice', 3)
+    const [a, b] = Object.values(sim.objects)
+    for (const o of [a!, b!]) expect(adminMove(sim, ctx, o.tokens[0]!.id, 'n_paid').ok).toBe(true)
+    return sim
+  }
+  /** An item that throws when anything of it is read. */
+  const trap = () => new Proxy({}, { get: (_, k) => { throw new Error(`read ${String(k)} of a finished item`) } }) as SimObject
+
+  it('are shared with the state copied, not copied', () => {
+    const before = freeze(three())
+    const [a, b, c] = Object.keys(before.objects)
+    expect([before.objects[a!]!.status, before.objects[b!]!.status, before.objects[c!]!.status]).toEqual(['completed', 'completed', 'active'])
+    const after = copyState(before)
+    expect(after.objects[a!]).toBe(before.objects[a!])
+    expect(after.objects[b!]).toBe(before.objects[b!])
+    expect(after.objects[c!]).not.toBe(before.objects[c!])
+    expect(after.objects[c!]).toEqual(before.objects[c!])
+  })
+
+  it('are changed on a copy of their own: an administrator corrects one, its requester changes its priority', () => {
+    const before = freeze(three())
+    const [a, b] = Object.keys(before.objects)
+    const after = copyState(before)
+    const was = JSON.stringify(before)
+    adminUpdateData(after, ctx, a!, { f_invno: 'CORRECTED' })
+    expect(workSetPriority(after, ctx, b!, before.objects[b!]!.createdBy, 'low').ok).toBe(true)
+    expect(JSON.stringify(before)).toBe(was)
+    expect(after.objects[a!]!.data.f_invno).toBe('CORRECTED')
+    expect(after.objects[b!]!.priority).toBe('low')
+    expect([...changedItems(before, after)].sort()).toEqual([a, b].sort())
+    expect(changesBetween(before, after).itemIds).toEqual([a, b].sort())
+  })
+
+  it('are never read by a copy, by a command on other items, or by finding what it changed', () => {
+    const before = three()
+    const [a, b, c] = Object.keys(before.objects)
+    before.objects[a!] = trap()
+    before.objects[b!] = trap()
+    const after = copyState(before)
+    burst(after, ctx, 'w_invoice', 2)
+    advance(after, ctx, 30)
+    const added = Object.keys(after.objects).slice(3)
+    expect(added).toHaveLength(2)
+    expect(changedItems(before, after)).toEqual(expect.arrayContaining(added))
+    expect(changedItems(before, after)).not.toContain(a)
+    expect(changesBetween(before, after).itemIds).toEqual(expect.arrayContaining(added))
+    // A state rebuilt from storage's changes is compared the same way.
+    const ids = changedItems(before, after)
+    const rebuilt = withChanges(before, { state: withoutItems(after), objects: ids.map((id) => after.objects[id]!) })
+    expect(changedItems(before, rebuilt)).toEqual(ids)
+    expect(changesBetween(before, rebuilt)).toEqual(changesBetween(before, after))
+    // What storage didn't write is the original's own object, finished or not.
+    expect(rebuilt.objects[a!] === before.objects[a!]).toBe(true)
+    expect(rebuilt.objects[c!]).toBe(ids.includes(c!) ? after.objects[c!] : before.objects[c!])
   })
 })

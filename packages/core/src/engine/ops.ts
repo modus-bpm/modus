@@ -21,6 +21,7 @@ import {
   indexFor,
   itemFieldVerdicts,
   markExpedited,
+  own,
   supervisesProcess,
   supervisesStep,
   type Ctx,
@@ -215,7 +216,8 @@ export function adminRetry(sim: SimState, ctx: Ctx, tokenId: Id, actor = ADMIN):
 
 export function adminUpdateData(sim: SimState, ctx: Ctx, objectId: Id, patch: Record<string, unknown>, actor = ADMIN) {
   const idx = buildIndex(ctx)
-  const obj = sim.objects[objectId]
+  // It may have finished: a copy of the state shares finished items until a command takes one.
+  const obj = own(sim, objectId)
   if (!obj) return
   writeData(sim, idx, obj, patch, actor)
 }
@@ -500,7 +502,8 @@ export function createAccess(ctx: Ctx, workflowId: Id, userId: Id): Record<Id, F
 
 /** Raise or lower the priority of an item you are working or created. */
 export function workSetPriority(sim: SimState, ctx: Ctx, objectId: Id, userId: Id, priority: Priority): Result {
-  const obj = sim.objects[objectId]
+  // A requester may change a finished request's priority: take the item (see adminUpdateData).
+  const obj = own(sim, objectId)
   if (!obj) return fail('Unknown item.')
   const idx = buildIndex(ctx)
   const mine = obj.createdBy === userId || obj.tokens.some((t) => t.userId === userId)

@@ -5,7 +5,7 @@
 import { objectTitle } from '../model/format'
 import type { Id, Priority } from '../model/types'
 import { buildIndex, type Index } from './engine'
-import type { AuditEntry, Ctx, SimState, Token, TokenState } from './state'
+import { type AuditEntry, type Ctx, itemsChangedSince, type SimState, type Token, type TokenState } from './state'
 import { workItemOf } from './view'
 
 export interface ItemRow {
@@ -108,7 +108,7 @@ const sameTokens = (a: Token[], b: Token[]) =>
 /**
  * What a command changed: the audit entries to log, the items to re-project, and messages for the outbox.
  * `after` must be a copy of `before` the command changed (copyState, or a deep clone); a shallow copy
- * shares the objects and reports nothing.
+ * shares the objects and reports nothing. Of a copyState copy, only the items it owns are looked at.
  */
 export function changesBetween(before: SimState, after: SimState): Changes {
   const out: Changes = { itemIds: [], entries: [], outbox: [] }
@@ -125,8 +125,11 @@ export function changesBetween(before: SimState, after: SimState): Changes {
   }
   for (const id of after.activeIds) consider(id)
   for (const id of before.activeIds) consider(id)
-  // Also items outside both active lists that gained entries (e.g. a note on a finished item).
-  for (const id in after.objects) if (!seen.has(id) && after.objects[id]!.history.length !== (before.objects[id]?.history.length ?? 0)) consider(id)
+  // Also items outside both active lists that gained entries (e.g. a note on a finished item): of a
+  // copy, only those it owns can have; otherwise look at them all.
+  const owned = itemsChangedSince(before, after)
+  if (owned) for (const id of owned) consider(id)
+  else for (const id in after.objects) if (!seen.has(id) && after.objects[id]!.history.length !== (before.objects[id]?.history.length ?? 0)) consider(id)
   out.itemIds.sort()
   for (const id of out.itemIds) {
     const now = after.objects[id]!

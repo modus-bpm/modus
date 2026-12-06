@@ -37,6 +37,7 @@ import { currencyFmt, isoDay, simDate } from '../model/util'
 import { commentFor, generateData } from './generate'
 import { expMinutes, pick, rand, randInt, weightedPick } from './rng'
 import {
+  addObject,
   type AuditEntry,
   type AuditKind,
   byUrgency,
@@ -327,7 +328,7 @@ export function createObject(
     ...(version !== undefined ? { versions: { [workflowId]: version } } : {}),
     history: [],
   }
-  sim.objects[obj.id] = obj
+  addObject(sim, obj)
   sim.activeIds.push(obj.id)
   sim.created++
   const byName = idx.user.get(createdBy)?.name ?? createdBy

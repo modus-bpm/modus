@@ -278,7 +278,10 @@ Every change to an application goes through `Storage.transact`. On PostgreSQL:
    entries and outbox messages (`job.ready` for a service job that became ready, `notify` for
    notifications and escalations), and `changedItems` the items that changed in any way. The
    command ran on `copyState`'s copy, which shares only what the engine never changes in place,
-   so comparing the copied levels by `===` is enough.
+   so comparing the copied levels by `===` is enough. The copy takes the items in flight; finished
+   items stay the original's objects unless a command takes one with `own` (an administrator's
+   correction, a requester's priority), so both functions look only at the items the copy owns,
+   and a command's cost follows what it touches, not how many items the application has had.
 5. One commit writes the rest of the state (`app_state`, version + 1), each changed item's
    `item` row (its state beside its projection, at the new version) and `work_item` rows, the
    audit entries, the outbox rows, the clock time, and a `NOTIFY` with the version and the
