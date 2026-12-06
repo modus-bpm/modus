@@ -158,14 +158,19 @@ Details: [DEPLOYMENT.md › Sign-in](DEPLOYMENT.md#sign-in).
 ### Create items and act on work (REST)
 
 ```bash
-# Start a process: create an item
+# Start a process: create an item. The Idempotency-Key makes a retry safe: sent again, the same
+# request answers with the item it made (header Idempotent-Replayed: true), not a second one.
 curl -X POST https://modus.example.org/api/apps/app_invoice/items \
   -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -H 'Idempotency-Key: erp-invoice-A-1' \
   -d '{"workflowId":"w_invoice","data":{"f_invno":"A-1"}}'
 
 # Read it back (fields hidden from this caller are left out)
 curl -H "Authorization: Bearer $TOKEN" https://modus.example.org/api/apps/app_invoice/items/o1
 ```
+
+A key belongs to its caller and is kept for a day; the same key with a different request is
+refused with `422`.
 
 The same API the Workspace uses is open to any client: baskets and queues (`…/my/basket`,
 `…/my/queues`), work actions (`…/work/:id/claim · start · save · release · return · delegate`),

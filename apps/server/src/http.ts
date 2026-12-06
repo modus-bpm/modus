@@ -8,6 +8,7 @@
 // Who is calling is auth.ts's to say (MODUS_AUTH: the `x-user-id` header, a shared
 // password, or OIDC sign-in; machine tokens in every mode).
 
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import fastifyStatic from '@fastify/static'
@@ -99,6 +100,8 @@ import { liveChanges } from './live'
 import { DesignConflict, NotFound, type Runtime, StorageUnavailable } from './runtime'
 import type { Sender } from './sender'
 
+type ItemDto = ReturnType<typeof itemDto>
+
 export interface ServerOptions {
   logger?: FastifyServerOptions['logger']
   /** A built studio to serve at `/` (SPA fallback); `/api/*` stays the API. */
@@ -122,7 +125,7 @@ export interface ServerOptions {
 
 /** A refusal decided at the edge, before the engine operation runs. */
 interface Refusal {
-  refused: 403 | 404
+  refused: 400 | 403 | 404 | 422
   error: string
 }
 
@@ -131,6 +134,27 @@ const refuse = (refused: Refusal['refused'], error: string): Refusal => ({ refus
 function send<T>(reply: FastifyReply, r: Result<T> | Refusal) {
   if ('refused' in r) return reply.code(r.refused).send({ ok: false, error: r.error })
   return r.ok ? reply.send({ ok: true, value: r.value }) : reply.code(409).send({ ok: false, error: r.error })
+}
+
+/** How long a create's Idempotency-Key is remembered. */
+const CREATE_KEY_MS = 24 * 60 * 60_000
+
+/** JSON with every object's keys sorted, so the same request hashes the same however it was written. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(v) ?? 'null'
+}
+
+/**
+ * The caller's Idempotency-Key, scoped to them (`<user> <key>`), and a hash of the request it goes with.
+ * Undefined without the header; a refusal when the key isn't 1-255 printable characters without spaces.
+ */
+function createKey(req: FastifyRequest, user: Id, body: unknown): { key: string; hash: string } | Refusal | undefined {
+  const raw = req.headers['idempotency-key']
+  if (raw === undefined) return undefined
+  if (typeof raw !== 'string' || !/^[\x21-\x7e]{1,255}$/.test(raw)) return refuse(400, 'Idempotency-Key must be 1 to 255 printable characters, without spaces.')
+  return { key: `${user} ${raw}`, hash: createHash('sha256').update(canonical(body)).digest('base64url') }
 }
 
 const nameOf = (ctx: Ctx, userId: Id) => ctx.users.find((u) => u.id === userId)?.name ?? userId
@@ -572,19 +596,44 @@ export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInsta
     const { app: appId } = appParams.parse(req.params)
     const user = who(req)
     const body = createBody.parse(req.body)
+    // Sent again with the same key (a retry after a lost answer): the item it made, not a second one.
+    const keyed = createKey(req, user, body)
+    if (keyed && 'refused' in keyed) return send(reply, keyed)
+    const replay = (sim: SimState, ctx: Ctx): { replayed: ItemDto } | Refusal | undefined => {
+      const was = keyed && sim.createKeys?.[keyed.key]
+      if (!was || was.at <= Date.now() - CREATE_KEY_MS) return undefined
+      if (was.hash !== keyed.hash) return refuse(422, 'That Idempotency-Key was already used for a different request.')
+      const obj = sim.objects[was.itemId]
+      return obj ? { replayed: itemDto(obj, ctx, user, sim) } : undefined
+    }
+    const replied = (r: { replayed: ItemDto } | Refusal) =>
+      'refused' in r ? send(reply, r) : reply.code(201).header('idempotent-replayed', 'true').send({ ok: true, value: r.replayed })
+    // Checked before the files are taken: the first request already took them.
+    const seen = keyed && (await rt.read(appId, replay))
+    if (seen) return replied(seen)
     // Files the new item names: checked, and described from storage, before the command runs.
     const type = objectTypeOf(appId, rt.ctx(appId).app.workflows.find((w) => w.id === body.workflowId)?.objectTypeId)
     const taken = type ? await takeFiles(rt.files, fileSettings, appId, user, type, body.data) : { data: body.data, ids: [] }
     body.data = taken.data
     // Decided inside the command, answered only once it has committed: a failed commit must reach the error handler (503).
     const r = await rt.run(appId, (sim, ctx) => {
+      // Again under the lock: the same request may have been made meanwhile, here or on another server.
+      const meanwhile = keyed && replay(sim, ctx)
+      if (meanwhile) return meanwhile
       if (!canCreate(ctx, body.workflowId, user)) return refuse(403, 'You can’t create items in that workflow.')
       const refused = createRefusals(ctx, body.workflowId, user, body.data)
       if (refused.length) return refuse(403, `You can’t set ${refused.map((r) => r.field.label).join(', ')} (${refused[0]!.reason}).`)
       const obj = createObject(sim, ctx, body.workflowId, body.data, user)
       if (!obj) return refuse(404, 'Unknown workflow.')
+      if (keyed) {
+        // Replaced whole (the copy shares it), dropping keys older than a day.
+        const now = Date.now()
+        const kept = Object.entries(sim.createKeys ?? {}).filter(([, k]) => k.at > now - CREATE_KEY_MS)
+        sim.createKeys = { ...Object.fromEntries(kept), [keyed.key]: { itemId: obj.id, hash: keyed.hash, at: now } }
+      }
       return { created: itemDto(obj, ctx, user, sim) }
     })
+    if ('replayed' in r) return replied(r)
     if ('refused' in r) return send(reply, r)
     await keepFiles(appId, r.created.id, taken.ids)
     return reply.code(201).send({ ok: true, value: r.created })

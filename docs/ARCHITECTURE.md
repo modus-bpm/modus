@@ -322,7 +322,7 @@ rewritten as one full line now and then.
 | --- | --- |
 | Discovery | `GET /api`, `GET /api/health`, `GET /api/ready`, `GET /api/apps`, `GET /api/apps/:app/overview` |
 | Process mining | `GET /api/apps/:app/export/ocel` (OCEL 2.0 JSON of the event log; administrators and auditors, without the fields hidden from them) |
-| Items | `POST /api/apps/:app/items`, `GET /api/apps/:app/items/:id` (field-security filtered) |
+| Items | `POST /api/apps/:app/items` (an `Idempotency-Key` header makes a retry answer with the item already made, for a day), `GET /api/apps/:app/items/:id` (field-security filtered) |
 | My work | `GET …/my/basket`, `…/my/queues`, `…/my/distribution`, `…/my/requests`, `POST …/my/next`, `POST …/my/distribution/:step/evenly` |
 | Designing | `PUT /api/design` `{revision, design}` (save: workflow maps as drafts, the rest at once), `POST …/workflows/:wf/publish` `{revision, note, who, stepMap}`, `GET …/workflows/:wf/items` (items in flight by version and step), `POST …/workflows/:wf/migrate`, `POST …/workflows/:wf/forecast` |
 | Workspace | `GET …/workspace` (one person's share of the state, as they may see it), `…/workspace/items?ids=&pin=`, `…/workspace/search?q=`, `POST …/workspace/ask` |
