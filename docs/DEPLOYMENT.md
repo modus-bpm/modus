@@ -738,16 +738,19 @@ kubectl -n modus cp "$POD":/data ./modus-backup
 **Restore** by putting the files back into an empty volume and starting Modus BPM.
 
 **Upgrades:** pull the new tag and restart (`docker compose pull && docker compose up -d`, or
-`helm upgrade modus deploy/helm/modus --reuse-values --set image.tag=…`). Back up first. While
-Modus BPM is a prototype the snapshot format follows the engine's state shape and is not versioned
-or migrated: an upgrade can require starting with fresh state. The stored `design.json` always
-wins over the sample design built into the image; delete it to pick up a new sample. The
-same holds on PostgreSQL: the sample is written only when the `design` table is empty, and a
-stored design is never replaced or patched from the image. With
-PostgreSQL, the server applies pending schema migrations at startup (recorded in the
-`kysely_migration` table); the state inside the JSON rows follows the same caveat as the
-snapshots. A Helm pre-upgrade migration job is planned, and SQL Server and Oracle installs will
-get migration scripts DBAs can review and run.
+`helm upgrade modus deploy/helm/modus --reuse-values --set image.tag=…`). Back up first. The
+stored `design.json` always wins over the sample design built into the image; delete it to pick
+up a new sample. The same holds on PostgreSQL: the sample is written only when the `design` table
+is empty, and a stored design is never replaced or patched from the image. With PostgreSQL, the
+server applies pending schema migrations at startup (recorded in the `kysely_migration` table).
+A Helm pre-upgrade migration job is planned, and SQL Server and Oracle installs will get migration
+scripts DBAs can review and run.
+
+The state itself (the snapshots, and the JSON in PostgreSQL's rows) is stamped with its format on
+every change. A server reads its own format and older ones. It refuses to start on a state a newer
+release wrote, and a running server refuses a newer release's changes (answering `503`), with a
+message saying to upgrade it. So going back to an older release after an upgrade that raised the
+format means restoring a backup from before the upgrade. Every release so far writes format 1.
 
 **Upgrading Helm from a release before M2** (before one transaction per command): the old pods
 don't know about versions, other replicas or the clock lock. During a rolling update an old pod

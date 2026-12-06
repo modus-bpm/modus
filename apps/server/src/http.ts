@@ -65,6 +65,7 @@ import {
   searchItems,
   type SearchHit,
   type SimState,
+  StateTooNew,
   type SimView,
   setExpedite,
   superviseAssign,
@@ -211,6 +212,11 @@ export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInsta
     if (err instanceof StorageUnavailable) {
       reply.log.warn({ err }, err.message)
       return reply.code(503).header('retry-after', '5').send({ ok: false, error: err.message })
+    }
+    // A newer release committed this application's state: this server mustn't touch it. Its own fix is an upgrade.
+    if (err instanceof StateTooNew) {
+      reply.log.error({ err }, err.message)
+      return reply.code(503).send({ ok: false, error: err.message })
     }
     if (err instanceof z.ZodError) return reply.code(400).send({ ok: false, error: 'Invalid request', issues: err.issues })
     reply.log.error(err)
