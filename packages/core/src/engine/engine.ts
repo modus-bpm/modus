@@ -1999,6 +1999,8 @@ export interface Job {
   serviceId: Id
   operation: string
   attempt: number
+  /** The lease this worker holds the job under: its answer must name it (see completeJob). */
+  lease: number
   /** Request parameters with {field:<id>} and {number} placeholders resolved. */
   inputs: Record<string, unknown>
 }
@@ -2042,31 +2044,39 @@ export function pollJobs(sim: SimState, ctx: Ctx, serviceId: Id, workerId: strin
     const { op } = serviceOf(idx, node.data)
     tok.workerId = workerId
     tok.leaseUntil = sim.clock + leaseMinutes
-    jobs.push({ id: tok.id, itemId: obj.id, itemNumber: obj.number, serviceId, operation: op?.name ?? '', attempt: tok.attempt ?? 1, inputs: resolveInputs(obj, node.data.inputs) })
+    tok.lease = (tok.lease ?? 0) + 1
+    jobs.push({ id: tok.id, itemId: obj.id, itemNumber: obj.number, serviceId, operation: op?.name ?? '', attempt: tok.attempt ?? 1, lease: tok.lease, inputs: resolveInputs(obj, node.data.inputs) })
   }
   return jobs
 }
 
-function jobAt(sim: SimState, ctx: Ctx, jobId: Id) {
+function jobAt(sim: SimState, ctx: Ctx, jobId: Id, lease: number | undefined) {
   const found = findToken(sim, jobId)
   const idx = indexFor(buildIndex(ctx), found?.obj)
   const node = found && idx.node.get(found.tok.nodeId)?.node
   if (!found || found.obj.status !== 'active' || node?.type !== 'auto' || !found.tok.serviceId || found.tok.manual) return undefined
+  // Taken again since (the lease ran out, or the call was retried or started over): not this answer's job.
+  if (lease !== undefined && found.tok.lease !== lease) return undefined
   const { svc, op } = serviceOf(idx, node.data)
   return svc && op ? { idx, ...found, node, svc, op } : undefined
 }
 
-/** A worker finished a job: outputs are stored on the item and the process continues. */
-export function completeJob(sim: SimState, ctx: Ctx, jobId: Id, outputs: Record<string, unknown> = {}): boolean {
-  const j = jobAt(sim, ctx, jobId)
+/**
+ * A worker finished a job: outputs are stored on the item and the process continues. With `lease`, only
+ * if the job is still under that lease: a worker whose lease ran out and went to another is refused,
+ * and so is an answer meant for an earlier attempt. A late answer still counts while nobody else has
+ * taken the job.
+ */
+export function completeJob(sim: SimState, ctx: Ctx, jobId: Id, outputs: Record<string, unknown> = {}, lease?: number): boolean {
+  const j = jobAt(sim, ctx, jobId, lease)
   if (!j) return false
   completeCall(sim, j.idx, j.obj, j.tok, j.node, j.svc, j.op, outputs)
   return true
 }
 
-/** A worker gave up on a job: it is retried or handled by the step's failure policy. */
-export function failJob(sim: SimState, ctx: Ctx, jobId: Id, error = 'failed'): boolean {
-  const j = jobAt(sim, ctx, jobId)
+/** A worker gave up on a job: it is retried or handled by the step's failure policy. `lease` as for completeJob. */
+export function failJob(sim: SimState, ctx: Ctx, jobId: Id, error = 'failed', lease?: number): boolean {
+  const j = jobAt(sim, ctx, jobId, lease)
   if (!j) return false
   failCall(sim, j.idx, j.obj, j.tok, j.node, j.svc, j.op, error)
   return true

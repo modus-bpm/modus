@@ -187,7 +187,7 @@ sequenceDiagram
   participant X as Your system
   E->>E: an item reaches an automated step → job for svc_erp
   W->>E: POST /api/jobs/poll {serviceId, workerId, max, leaseSeconds}
-  E-->>W: {jobs: [{id, appId, itemId, operation, attempt, inputs}]} (leased to this worker)
+  E-->>W: {jobs: [{id, appId, itemId, operation, attempt, lease, inputs}]} (leased to this worker)
   W->>X: do the work
   X-->>W: result
   W->>E: POST /api/jobs/{id}/complete {outputs}
@@ -198,6 +198,10 @@ sequenceDiagram
 - Only the people a service lists under **May run its jobs** (in the Studio, under
   Integrations), and administrators, can poll or answer for that service.
 - A job that is no longer open (finished, cancelled, or taken over by a person) answers `410`.
+- A job's `id` names the lease it was taken under. If a worker's lease runs out and another
+  worker takes the job, the first worker's late answer is refused with `410`, so a job is never
+  answered twice. Until someone else takes it, a late answer still counts. Use the `id` exactly
+  as the poll returned it.
 - A service's capacity limits calls in flight. Failures retry, then follow the step's policy:
   the *Failed* path, a person in a fallback group, or stop for an administrator.
 - Outputs are data. Routing comes from the rules an administrator wrote, never from the worker.

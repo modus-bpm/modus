@@ -233,3 +233,30 @@ describe('the live stream', () => {
     }
   })
 })
+
+describe('worker jobs', () => {
+  const poll = (workerId: string) => api.inject({ method: 'POST', url: '/api/jobs/poll', headers: as('u_avery'), payload: { serviceId: 'svc_erp', workerId, max: 1, leaseSeconds: 5 } })
+  const complete = (id: string) => api.inject({ method: 'POST', url: `/api/jobs/${encodeURIComponent(id)}/complete`, headers: as('u_avery'), payload: { outputs: { matched: true } } })
+
+  afterAll(() => void vi.useRealTimers())
+
+  // Last in the file: it moves the clock on.
+  it('answer only the lease they were taken under', async () => {
+    await completeAll('svc_erp', { matched: true })
+    const created = await api.inject({ method: 'POST', url: '/api/apps/app_invoice/items', headers: as('u_maya'), payload: { workflowId: 'w_invoice', data: { f_invno: 'INV-LEASE-1', f_lines: [{ id: 'r', c_desc: 'Paper', c_qty: 1, c_price: 10 }] } } })
+    const itemId = (created.json().value as { id: string }).id
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 60_000) // every lease so far has run out
+    const first = ((await poll('w1')).json() as { jobs: Array<{ id: string; itemId: string }> }).jobs[0]!
+    expect(first.itemId).toBe(itemId)
+    vi.setSystemTime(Date.now() + 60_000) // w1's lease runs out, and w2 takes the job
+    const again = ((await poll('w2')).json() as { jobs: Array<{ id: string }> }).jobs[0]!
+    expect(again.id).not.toBe(first.id)
+    const late = await complete(first.id)
+    expect(late.statusCode).toBe(410)
+    expect((await api.inject({ method: 'GET', url: `/api/apps/app_invoice/items/${itemId}`, headers: as('u_avery') })).json().branches[0].stepId).toBe('n_capture')
+    // An id without its lease is no job.
+    expect((await complete(again.id.slice(0, again.id.lastIndexOf(':')))).statusCode).toBe(410)
+    expect((await complete(again.id)).statusCode).toBe(200)
+  })
+})
