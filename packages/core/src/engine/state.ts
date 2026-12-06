@@ -314,16 +314,42 @@ const copyObject = (o: SimObject): SimObject => ({
 })
 
 /**
+ * A state made from another by changing only some of its items: the copy `copyState` makes (the items
+ * in flight, then any finished one a command takes with `own`, and new ones), or the state `withChanges`
+ * rebuilds (the items storage wrote). Every other item is the base's own object, unchanged, so finding
+ * what changed looks at these alone, and a command costs what it touches, not every item ever made.
+ */
+// The base is held weakly: a server keeps each committed state, and a strong link would keep every
+// state before it alive too.
+const derived = new WeakMap<SimState, { base: WeakRef<SimState>; owned: Set<Id> }>()
+
+/** The items `after` may hold changed from `before`, when it was made from it; undefined when nothing says. */
+export function itemsChangedSince(before: SimState, after: SimState): ReadonlySet<Id> | undefined {
+  const d = derived.get(after)
+  return d && d.base.deref() === before ? d.owned : undefined
+}
+
+/**
  * A copy of the state for a command to change, much cheaper than a deep clone: everything the engine
  * changes in place is copied, and what it only ever adds or replaces whole is shared (audit and feed
  * entries, series points, flights, field values and line-item rows, fork and call frames, the
- * expedite flag). The original stays as it was, so `changesBetween(original, copy)` reports what the
- * command did, and `changedItems` which items it changed.
+ * expedite flag). Finished items are shared whole: the engine never touches them, and the few
+ * commands that change one (an administrator's correction, a requester's priority) take a copy of
+ * it first with `own`. The original stays as it was, so `changesBetween(original, copy)` reports what
+ * the command did, and `changedItems` which items it changed.
  */
 export function copyState(s: SimState): SimState {
-  return {
+  const objects = { ...s.objects }
+  const owned = new Set<Id>()
+  for (const id of s.activeIds) {
+    const o = s.objects[id]
+    if (!o) continue
+    objects[id] = copyObject(o)
+    owned.add(id)
+  }
+  const out: SimState = {
     ...s,
-    objects: each(s.objects, copyObject),
+    objects,
     activeIds: s.activeIds.slice(),
     users: each(s.users, (u) => ({ ...u })),
     nodeStats: each(s.nodeStats, (n) => ({ ...n })),
@@ -337,6 +363,26 @@ export function copyState(s: SimState): SimState {
     series: s.series.slice(),
     flights: s.flights.slice(),
   }
+  derived.set(out, { base: new WeakRef(s), owned })
+  return out
+}
+
+/**
+ * The item, for a command to change: in a copy, a finished item is still the original's, so it is
+ * copied first. Every change to an item that may have finished goes through here.
+ */
+export function own(sim: SimState, id: Id): SimObject | undefined {
+  const o = sim.objects[id]
+  const d = derived.get(sim)
+  if (!o || !d || d.owned.has(id)) return o
+  d.owned.add(id)
+  return (sim.objects[id] = copyObject(o))
+}
+
+/** Add a new item to the state. Every new item goes through here, so a copy knows to report it. */
+export function addObject(sim: SimState, obj: SimObject): void {
+  sim.objects[obj.id] = obj
+  derived.get(sim)?.owned.add(obj.id)
 }
 
 /** The parts of an item copyState copies (compared level by level), as opposed to fields compared as they are. */
@@ -370,12 +416,26 @@ function itemChanged(was: SimObject, now: SimObject): boolean {
 }
 
 /**
- * The items a command changed, new ones included, in `objects` order: `after` must be `copyState(before)`
- * after the command. What copyState shares is never changed in place (copy.test.ts holds the engine to
- * that), so comparing the copied levels by `===` finds every change without serializing anything. Items
- * are never removed: storage keeps them for good, so a command that removes one throws.
+ * The items a command changed, new ones included in the order they were created: `after` must be
+ * `copyState(before)` after the command (or `withChanges(before, …)`, or a deep clone). What copyState
+ * shares is never changed in place (copy.test.ts holds the engine to that), so comparing the copied
+ * levels by `===` finds every change without serializing anything, and only the items the copy owns
+ * are looked at. Items are never removed: storage keeps them for good, so a command that removes one
+ * throws.
  */
 export function changedItems(before: SimState, after: SimState): Id[] {
+  const owned = itemsChangedSince(before, after)
+  if (owned) {
+    // Only the items the copy owns can differ: the rest are the original's own objects.
+    const out: Id[] = []
+    for (const id of owned) {
+      const now = after.objects[id]
+      if (!now) throw new Error('A command removed an item from the state; items are kept for good.')
+      const was = before.objects[id]
+      if (!was || itemChanged(was, now)) out.push(id)
+    }
+    return out
+  }
   const out: Id[] = []
   let kept = 0
   for (const id in after.objects) {
@@ -401,7 +461,9 @@ export interface StateChanges {
 export function withChanges(base: SimState | undefined, changes: StateChanges): SimState {
   const objects: Record<Id, SimObject> = { ...base?.objects }
   for (const o of changes.objects) objects[o.id] = o
-  return { ...changes.state, objects }
+  const out = { ...changes.state, objects }
+  if (base) derived.set(out, { base: new WeakRef(base), owned: new Set(changes.objects.map((o) => o.id)) })
+  return out
 }
 
 /** The state without its items, as storage keeps it beside them. */

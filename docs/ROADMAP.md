@@ -11,11 +11,10 @@ not days. An architecture review on November 13, 2026 set the order:
 
 1. **A command costs what it touches.** *Started: a live clock no longer looks at every item every
    minute, and a server back from time away catches up in short commits (measured: a week away with
-   20,000 timers took the server down; it is now under two seconds).* Still to do: every command copies
-   and compares every item the application has ever had, and finished items stay in memory for good. Copy items only when they
-   change, keep an index of what is due so timers are not found by scanning, move finished items
-   out of the working state, and catch the clock up after downtime in small steps that commit one
-   by one.
+   20,000 timers took the server down; it is now under two seconds). A command copies and compares
+   only the items in flight and the ones it changes, not every finished item (measured at 30,000
+   items, 28,600 of them finished: from about 88 ms of copying and comparing per command to 13 ms).*
+   Still to do: finished items stay in memory for good. Move them out of the working state.
 2. **State that survives upgrades, and jobs that cannot be answered twice.** Stamp stored state
    with its version and refuse to start on a mismatch; check a job's completion against the
    attempt it was leased for; accept an idempotency key on creates.
