@@ -84,6 +84,16 @@ describe('/api/metrics', () => {
     expect(sample(await scrape(), 'modus_command_failures_total{app="app_invoice",kind="command"}')).toBe(failures + 1)
   })
 
+  it('counts nothing for an application that doesn’t exist, so made-up ids can’t add series', async () => {
+    for (const id of ['app_nope_1', 'app_nope_2']) {
+      await api.inject({ method: 'POST', url: `/api/apps/${id}/items`, headers: as('u_maya'), payload: { workflowId: 'w_invoice', data: {} } })
+      await expect(rt.run(id, () => undefined)).rejects.toThrow()
+    }
+    const text = await scrape()
+    expect(text).not.toContain('app_nope')
+    expect(rt.commandStats.entries().map((e) => e.appId)).not.toContain('app_nope_1')
+  })
+
   it('never shows anything of an item', async () => {
     await createInvoice('MET-SECRET-77')
     const text = await scrape()

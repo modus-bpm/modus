@@ -394,6 +394,12 @@ export class Runtime {
   }
 
   private command<T>(appId: Id, fn: (sim: SimState, ctx: Ctx) => T, tick = false): Promise<T> {
+    // An application that doesn't exist is refused here, before it gets a queue or a line in the metrics.
+    try {
+      this.ctx(appId)
+    } catch (err) {
+      return Promise.reject(err)
+    }
     return this.serial(appId, async () => {
       // Timed from its turn in the queue, not from when it was asked for.
       const started = performance.now()

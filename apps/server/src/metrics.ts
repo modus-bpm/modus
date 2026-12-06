@@ -85,7 +85,8 @@ export function renderMetrics(rt: Runtime): string {
 
   out.metric('modus_build_info', 'gauge', 'The running release, as a label.', [[{ version: pkg.version }, 1]])
 
-  const commands = rt.commandStats.entries()
+  const known = new Set(apps)
+  const commands = rt.commandStats.entries().filter((c) => known.has(c.appId))
   out.metric('modus_commands_total', 'counter', 'Commands run since the server started, by application and kind (command: a request; tick: the clock).', commands.map((c) => [{ app: c.appId, kind: c.kind }, c.timing.count]))
   out.metric('modus_command_failures_total', 'counter', 'Commands that threw (storage unavailable, a bug), as opposed to ones the engine answered or refused.', commands.map((c) => [{ app: c.appId, kind: c.kind }, c.timing.failed]))
   out.histogram('modus_command_seconds', 'How long a command took once its turn came: catching the clock up, the command and the commit.', commands.map((c) => ({ labels: { app: c.appId, kind: c.kind }, timing: c.timing })))
