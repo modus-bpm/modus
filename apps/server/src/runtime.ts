@@ -35,6 +35,7 @@ import {
   withChanges,
 } from '@modus-bpm/core'
 import { seedDesign } from '@modus-bpm/core/model/seed'
+import { CommandStats } from './metrics'
 import { type ChangeNotice, type Deliveries, type Files, type Storage, StorageBusy } from './ports'
 
 export interface RuntimeOptions {
@@ -102,6 +103,8 @@ export class Runtime {
   /** The stored design's revision as this server holds it (0: nothing stored). */
   designRevision = 0
   private readonly cache = new Map<Id, Cached>()
+  /** Commands run, and how long they took, for the metrics. */
+  readonly commandStats = new CommandStats()
   private readonly queues = new Map<Id, Promise<unknown>>()
   private readonly listeners = new Set<(c: Change) => void>()
   private readonly designListeners = new Set<(revision: number) => void>()
@@ -232,6 +235,16 @@ export class Runtime {
   /** The cached state (don't change it: commands run on a copy). An application never written starts empty. */
   state(appId: Id): SimState {
     return this.cached(appId).sim
+  }
+
+  /** The version of the application's state this server holds (0: never written). */
+  version(appId: Id): number {
+    return this.cached(appId).version
+  }
+
+  /** Wall time (epoch ms) the held clock was committed at; undefined when it never ticked. */
+  tickedAt(appId: Id): number | undefined {
+    return this.cached(appId).tickedAt
   }
 
   /** Application minutes per real minute. */
@@ -382,12 +395,22 @@ export class Runtime {
 
   private command<T>(appId: Id, fn: (sim: SimState, ctx: Ctx) => T, tick = false): Promise<T> {
     return this.serial(appId, async () => {
-      // Usually once. After a long time away, the clock is first caught up piece by piece, each
-      // piece committed; the command runs in the transaction that brings the clock to now.
-      for (;;) {
-        if (this.stopping) throw new StorageUnavailable('The server is shutting down, so the change wasn’t made.')
-        const r = await this.attempt(appId, fn, tick)
-        if (r.done) return r.value
+      // Timed from its turn in the queue, not from when it was asked for.
+      const started = performance.now()
+      let ok = false
+      try {
+        // Usually once. After a long time away, the clock is first caught up piece by piece, each
+        // piece committed; the command runs in the transaction that brings the clock to now.
+        for (;;) {
+          if (this.stopping) throw new StorageUnavailable('The server is shutting down, so the change wasn’t made.')
+          const r = await this.attempt(appId, fn, tick)
+          if (r.done) {
+            ok = true
+            return r.value
+          }
+        }
+      } finally {
+        this.commandStats.record(appId, tick ? 'tick' : 'command', (performance.now() - started) / 1000, ok)
       }
     })
   }

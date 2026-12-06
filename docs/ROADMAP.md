@@ -20,9 +20,9 @@ not days. An architecture review on November 13, 2026 set the order:
    wrote; a job's answer is checked against the lease it was taken under, so a worker whose lease
    ran out (and went to another worker) is refused, and so is an answer meant for an earlier
    attempt; and creates accept an `Idempotency-Key`, so a retried create makes one item.*
-3. **Running one deployment**: backups and restore, upgrades and
-   a metrics endpoint. *Done: the server refuses to start with sign-in off where other machines
-   can reach it, and Compose publishes on `127.0.0.1` (pulled forward from M2).*
+3. **Running one deployment**: backups and restore, and upgrades. *Done: the server refuses to
+   start with sign-in off where other machines can reach it, and Compose publishes on
+   `127.0.0.1` (pulled forward from M2); Prometheus metrics at `/api/metrics`.*
 
 Done first:
 

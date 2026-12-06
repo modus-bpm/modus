@@ -324,7 +324,7 @@ Everything else (configuration, TLS, backups, upgrades, air-gapped installs):
 | Attachments | Files uploaded to and served by the server, kept in PostgreSQL | S3-compatible storage for large files |
 | Forms and look | A visual forms designer per object type; the Workspace branded per organization or application | Per-step layouts |
 | Tenancy | One organization per installation | Multi-tenancy (M6) |
-| Observability | JSON logs, live counts, OCEL 2.0 export | OpenTelemetry traces, Prometheus metrics |
+| Observability | JSON logs, live counts, OCEL 2.0 export, Prometheus metrics | OpenTelemetry traces |
 
 The order of the next work is in [ROADMAP.md](ROADMAP.md#next).
 

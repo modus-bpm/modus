@@ -613,7 +613,7 @@ Core server tier feasible; see [backend options](research/backend-options.md#3-m
 | Event ingest | NATS JetStream (incl. MQTT listener); Kafka connector optional | Planned (M5) |
 | Identity | Sign-in as a setting: none, a shared password, or OIDC (`openid-client`; tested against Keycloak); machine tokens | **Done** |
 | Identity, later | OIDC against Entra ID, Okta, Login.gov; roles and groups from claims; SAML; SCIM 2.0 group sync | Planned (M2–M6) |
-| Observability | OpenTelemetry traces across click → command → job → MCP call; Prometheus metrics; structured logs | Planned |
+| Observability | OpenTelemetry traces across click → command → job → MCP call; Prometheus metrics; structured logs | Logs and Prometheus metrics (`/api/metrics`) **done**; traces planned |
 | Process mining | OCEL 2.0 export from the event log (`exportOcel`); XES (IEEE 1849-2023) next | OCEL **done**; XES planned |
 | Search | Query language in the core; Postgres FTS + `pg_trgm` + field/row indexes; optional `pgvector`, OpenSearch | In-engine **done**; database-backed planned (M3) |
 | Assistant | Built-in interpreter in the core; Claude with tool use on the server (Anthropic API, Bedrock, Vertex, or a local endpoint) | Built-in **done**; model path in the server |

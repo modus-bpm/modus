@@ -25,7 +25,7 @@ today and what is planned.
 | Design | The sample design is written at the first start only. After that the stored design is what runs, and designers change it from the Studio in Live: save (workflow maps as drafts), publish a version, move work in flight. Every replica picks a change up without a restart. | Roles from the identity provider's claims |
 | Identity | A setting, `MODUS_AUTH` ([Sign-in](#sign-in)): `none` (the caller says who they are), `password` (one shared password, for demos) or `oidc` (an identity provider; tested against Keycloak). Machine tokens in each. | Entra ID, Okta and Login.gov tested; roles and groups from claims; SAML; SCIM group sync |
 | Tenancy | One organization per installation | Tenant id in every key; Postgres row-level security for hosted; a database per tenant for regulated customers |
-| Observability | JSON logs on stdout, live counts per step (`/overview`), OCEL 2.0 export | OpenTelemetry traces, Prometheus metrics |
+| Observability | JSON logs on stdout, live counts per step (`/overview`), OCEL 2.0 export, Prometheus metrics (`/api/metrics`) | OpenTelemetry traces |
 | Outbox | Every message is posted to configured webhook endpoints, signed, with retries, shared by all replicas ([Webhooks](#webhooks)) | Email from Modus BPM, REST and MCP connectors (M4) |
 | Assistant | Claude through read-only tools when `ANTHROPIC_API_KEY` is set; the built-in interpreter otherwise | |
 | Attachments | Files are uploaded to the server and kept in PostgreSQL, or under `DATA_DIR/files` with the memory store ([Attachments](#attachments)) | S3-compatible storage for large files; virus scanning |
@@ -294,7 +294,31 @@ Logs are JSON on stdout (Fastify's pino logger) with a request id per request; h
 readiness probes are only logged when they fail. Collect them with your cluster's log agent.
 Live numbers per step are at `GET /api/apps/:app/overview`, and the event log exports as OCEL 2.0
 for process-mining tools at `GET /api/apps/:app/export/ocel`. OpenTelemetry traces (click →
-command → job → connector call) and a Prometheus `/metrics` endpoint are planned.
+command → job → connector call) are planned.
+
+**Prometheus metrics** are at `GET /api/metrics`, for administrators. Scrape with a machine token
+that belongs to an administrator (`MODUS_API_TOKENS=u_admin:<token>`):
+
+```yaml
+scrape_configs:
+  - job_name: modus
+    metrics_path: /api/metrics
+    authorization: { credentials: <the token> }
+    static_configs: [{ targets: ['modus.example.org:8787'] }]
+```
+
+They hold counts only, never anything of an item:
+
+| Metric | What it says |
+| --- | --- |
+| `modus_commands_total`, `modus_command_failures_total`, `modus_command_seconds` | Commands per application, how many threw, and how long they took (a histogram). `kind="tick"` is the clock moving on its own. |
+| `modus_items`, `modus_items_finished_total`, `modus_items_held` | Items in flight, finished so far by result, and held in memory (finished ones included). |
+| `modus_branches` | Branches of items in flight by state: `stuck` and a growing `unassigned` are worth an alert. |
+| `modus_jobs` | Automated calls by service: `open` (waiting for a worker) and `leased`. A growing `open` means no worker is polling. |
+| `modus_state_version`, `modus_clock_minutes`, `modus_clock_behind_seconds` | The state this server holds, and how long since its clock was committed. |
+| `process_resident_memory_bytes`, `nodejs_heap_used_bytes`, `process_cpu_seconds_total`, `modus_build_info` | The process, and the release running. |
+
+Each server reports its own: scrape every replica (in Kubernetes, the pods behind the service).
 
 ## Self-hosted and air-gapped
 
