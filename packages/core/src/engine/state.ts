@@ -249,6 +249,12 @@ export interface SimState {
   /** Expedited items finished, and their total cycle time (to compare with normal work). */
   expFinished?: number
   expCycleTotal?: number
+  /**
+   * The server's creates sent with an `Idempotency-Key`, by caller and key: the item made, a hash of
+   * the request, and when (epoch ms), kept for a day. The engine never reads it. Replaced whole,
+   * never changed in place, so a copy of the state can share it.
+   */
+  createKeys?: Record<string, { itemId: Id; hash: string; at: number }>
 }
 
 /** Everything the engine needs from the design to run one application. */
