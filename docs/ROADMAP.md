@@ -20,9 +20,9 @@ not days. An architecture review on November 13, 2026 set the order:
    wrote; a job's answer is checked against the lease it was taken under, so a worker whose lease
    ran out (and went to another worker) is refused, and so is an answer meant for an earlier
    attempt; and creates accept an `Idempotency-Key`, so a retried create makes one item.*
-3. **Running one deployment**: backups and restore, upgrades and
-   a metrics endpoint. *Done: the server refuses to start with sign-in off where other machines
-   can reach it, and Compose publishes on `127.0.0.1` (pulled forward from M2).*
+3. **Running one deployment**: backups and restore, and upgrades. *Done: the server refuses to
+   start with sign-in off where other machines can reach it, and Compose publishes on
+   `127.0.0.1` (pulled forward from M2); Prometheus metrics at `/api/metrics`.*
 
 Done first:
 
@@ -145,6 +145,7 @@ per item, several organizations on one deployment, and the M5 load targets.
 | Outbox messages (`job.ready`, `notify`) written in each command's transaction, then sent to webhooks | Done |
 | Locking per application: one command at a time across replicas | Done (M2) |
 | Locking per item | Later (after M1) |
+| Prometheus metrics for each server (`/api/metrics`, administrators): commands and their duration, items, branches by state, jobs open and leased, clock, process | Done |
 | Load tests (local harness): `pnpm load` runs 1-3 servers on a throwaway Postgres under k6 and saves a comparable report ([tools/load](../tools/load/README.md)) | Done |
 | Load targets: 100 signals/s sustained, 1,000 concurrent Workspace users | Planned (M5) |
 | Sign-in as a setting: none, a shared password, or OIDC (authorization code + PKCE; tested against Keycloak); machine tokens | Done |
@@ -152,7 +153,7 @@ per item, several organizations on one deployment, and the M5 load targets.
 | SAML sign-in, SCIM group sync | Planned (M6) |
 | Backup, restore and upgrade runbooks for a running deployment | Next |
 | Cost per command independent of how many items exist; finished items out of memory; a due-time index for timers | Next |
-| Version stamp on stored state; fenced job completion; idempotent creates | Next |
+| Version stamp on stored state; fenced job completion; idempotent creates | Done |
 | Audit log with a per-item hash chain; a log of design changes | Planned |
 | SQL Server adapter (certified) | Planned (M6) |
 | Oracle adapter (certified) | Planned (v1.1) |
