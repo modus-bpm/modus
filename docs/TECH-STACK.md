@@ -439,7 +439,7 @@ flowchart TB
 | --- | --- |
 | Try it | Open the [live demo](https://modus-bpm.github.io/modus/) — or the single-file build, which runs from disk with no install. |
 | Develop | `pnpm install && pnpm dev` (studio on Vite) and `pnpm --filter @modus-bpm/server dev` (API). |
-| Run the product | `docker run -p 8787:8787 ghcr.io/modus-bpm/modus` → studio and API on one port, in-memory storage with a JSON snapshot on a volume. |
+| Run the product | `docker run -p 127.0.0.1:8787:8787 -e MODUS_PUBLISHED_HOST=127.0.0.1 ghcr.io/modus-bpm/modus` → studio and API on one port on this machine, in-memory storage with a JSON snapshot on a volume. With sign-in off it starts only where nobody else can reach it. |
 | With a database and sign-in | `docker compose --profile keycloak up` (Postgres starts by default; Keycloak carries a development realm for `MODUS_AUTH=oidc`, see DEPLOYMENT.md). |
 | Without Docker | A planned embedded mode uses **PGlite** (Postgres compiled to WebAssembly) so the same Postgres adapter runs in one process, and Node's single-executable applications can ship it as one binary. |
 

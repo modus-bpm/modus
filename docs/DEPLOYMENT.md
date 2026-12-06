@@ -32,9 +32,10 @@ today and what is planned.
 | Forms and look | A form design per object type and the Workspace's look are part of the design: saved, versioned by revision and sent to every replica like the rest of it | |
 
 > **The default trusts whoever calls.** With `MODUS_AUTH=none` anyone who can reach the API can
-> act as anyone, administrators included. That is for a laptop or a closed network. Before
-> other people can reach a server, set `MODUS_AUTH=password` (a demo) or `MODUS_AUTH=oidc`
-> (real work), and serve it over https.
+> act as anyone, administrators included, so it is for your own machine. The server refuses to
+> start with `none` on any interface but loopback (see [Sign-in](#sign-in)), and Compose
+> publishes the port on `127.0.0.1` only. Before other people can reach a server, set
+> `MODUS_AUTH=password` (a demo) or `MODUS_AUTH=oidc` (real work), and serve it over https.
 
 ## Run it locally
 
@@ -90,11 +91,16 @@ yet) and `keycloak` (an identity provider with a development realm, for trying
 [`MODUS_AUTH=oidc`](#sign-in)). They never start unless named:
 `docker compose --profile nats up -d`.
 
-Or run the image directly (in memory, unless you pass `DB_DIALECT` and `DATABASE_URL`):
+Or run the image directly (in memory, unless you pass `DB_DIALECT` and `DATABASE_URL`). With sign-in
+off, publish the port on this machine only and say so with `MODUS_PUBLISHED_HOST`:
 
 ```bash
-docker run -d --name modus -p 8787:8787 -v modus-data:/data ghcr.io/modus-bpm/modus:main
+docker run -d --name modus -p 127.0.0.1:8787:8787 -e MODUS_PUBLISHED_HOST=127.0.0.1 \
+  -v modus-data:/data ghcr.io/modus-bpm/modus:main
 ```
+
+To let other machines reach it, publish it on all interfaces (`-p 8787:8787`, no
+`MODUS_PUBLISHED_HOST`) and turn sign-in on (`-e MODUS_AUTH=password -e MODUS_AUTH_PASSWORD=…`).
 
 ## A single VM
 
@@ -107,17 +113,21 @@ The simplest real deployment: one Linux VM with Docker Engine and the Compose pl
    operator (`chmod 600 .env`), or export them in the shell that runs Compose:
    ```bash
    ANTHROPIC_API_KEY=…
+   MODUS_AUTH=oidc            # or password for a demo; see Sign-in
+   MODUS_SESSION_SECRET=…
    ```
-3. Publish the port on localhost only and put a TLS proxy in front. With Caddy, which gets
+3. Compose publishes the port on localhost only. Put a TLS proxy in front. With Caddy, which gets
    certificates automatically and streams Server-Sent Events without buffering:
    ```bash
-   MODUS_PORT=127.0.0.1:8787 docker compose up -d
+   docker compose up -d
    ```
    ```caddyfile
    modus.example.com {
      reverse_proxy 127.0.0.1:8787
    }
    ```
+   The proxy lets everyone reach the server, and the server can't see that, so the sign-in from
+   step 2 is what keeps strangers out. Don't run a proxied server with `MODUS_AUTH=none`.
 4. `restart: unless-stopped` brings Modus BPM and Postgres back after a reboot. Back up the
    database (see [Backups](#backups-and-upgrades)).
 
@@ -134,8 +144,20 @@ kubectl create namespace modus
 # Optional: the language-model assistant. Prefer External Secrets, Sealed Secrets or a CSI
 # driver in production; never commit the key.
 kubectl -n modus create secret generic modus-anthropic --from-literal=ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
+# Sign-in: the pods refuse to start with MODUS_AUTH=none (see Sign-in). A shared password here;
+# use oidc for real work.
+kubectl -n modus create secret generic modus-sign-in \
+  --from-literal=MODUS_AUTH_PASSWORD='<a password to hand out, 8+ characters>' \
+  --from-literal=MODUS_SESSION_SECRET="$(openssl rand -hex 32)"
+cat > sign-in.yaml <<'YAML'
+config:
+  extraEnv:
+    - { name: MODUS_AUTH, value: password }
+    - { name: MODUS_AUTH_PASSWORD, valueFrom: { secretKeyRef: { name: modus-sign-in, key: MODUS_AUTH_PASSWORD } } }
+    - { name: MODUS_SESSION_SECRET, valueFrom: { secretKeyRef: { name: modus-sign-in, key: MODUS_SESSION_SECRET } } }
+YAML
 
-helm install modus deploy/helm/modus -n modus \
+helm install modus deploy/helm/modus -n modus -f sign-in.yaml \
   --set image.tag=main \
   --set assistant.existingSecret=modus-anthropic \
   --set ingress.enabled=true --set ingress.className=nginx \
@@ -163,7 +185,7 @@ set `deployments.<name>.strategy: Recreate` (needed once when upgrading from a r
 see [Upgrades](#backups-and-upgrades)).
 
 ```bash
-helm install modus deploy/helm/modus -n modus --set image.tag=main \
+helm install modus deploy/helm/modus -n modus -f sign-in.yaml --set image.tag=main \
   --set database.dialect=postgres --set database.existingSecret=modus-db \
   --set deployments.all.replicas=3 --set podDisruptionBudget.enabled=true
 ```
@@ -493,9 +515,16 @@ many files, and how large each may be. The server enforces the same limits on ev
 
 | `MODUS_AUTH` | Who gets in | Who they are | Use it for |
 | --- | --- | --- | --- |
-| `none` (default) | Anyone who can reach the server | Whoever they say (the `x-user-id` header; the Studio's "Working as" and "Acting as") | Your own machine, a closed network |
+| `none` (default) | Anyone who can reach the server | Whoever they say (the `x-user-id` header; the Studio's "Working as" and "Acting as") | Your own machine: it refuses to start where others can reach it |
 | `password` | Anyone with the one shared password | Whoever they choose, as above | A demo for a team to try: it keeps strangers out, it does not tell people apart |
 | `oidc` | People your identity provider signs in, who are also people in the Modus BPM design | Themselves; `x-user-id` is ignored | Real work |
+
+With `none`, the server refuses to start unless only this machine can reach it: `HOST` is a
+loopback address (`127.0.0.1`, the default outside the image), or, in a container, the port is
+published on loopback and `MODUS_PUBLISHED_HOST=127.0.0.1` says so (Compose sets it from
+`MODUS_BIND`). The image listens on `0.0.0.0`, so `docker run -p 8787:8787` with sign-in off stops
+with a message saying what to set. A proxy in front makes a loopback server reachable from
+everywhere without the server knowing: turn sign-in on before you add one.
 
 In `password` and `oidc` everything under `/api` needs a sign-in, except the health and
 readiness probes. The Studio itself still loads for anyone: without signing in it is the
@@ -627,7 +656,8 @@ a message that names the variable.
 | `WEBHOOKS_KEEP_FAILED_DAYS` | `30` | Days to keep outbox messages with a failed delivery, 1 to 365. |
 | `ATTACHMENT_MAX_MB` | `25` | The largest uploaded file, in megabytes, 1 to 1024 ([Attachments](#attachments)). |
 | `ATTACHMENT_KEEP_UNUSED_HOURS` | `24` | Hours an uploaded file waits for an item before it is deleted, 1 to 720. |
-| `MODUS_AUTH` | `none` | How the server learns who is calling: `none`, `password` or `oidc`. See [Sign-in](#sign-in). With `none` on any interface but loopback the server warns at startup. |
+| `MODUS_AUTH` | `none` | How the server learns who is calling: `none`, `password` or `oidc`. See [Sign-in](#sign-in). With `none` on any interface but loopback the server refuses to start. |
+| `MODUS_PUBLISHED_HOST` | unset (Compose: `MODUS_BIND`, default `127.0.0.1`) | In a container, the host address its port is published on. A loopback address lets `MODUS_AUTH=none` start with `HOST=0.0.0.0`. |
 | `MODUS_AUTH_PASSWORD` | unset | The shared password for `MODUS_AUTH=password`, 8 or more characters. Secret: never logged. |
 | `MODUS_SESSION_SECRET` | a random one per start | Signs the sign-in cookies, 32 or more characters. Every replica needs the same one. Secret: never logged. |
 | `MODUS_SESSION_HOURS` | `12` | Hours a sign-in lasts. |

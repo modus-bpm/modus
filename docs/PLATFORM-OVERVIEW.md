@@ -294,8 +294,9 @@ Studio on one port, with schema migrations run at startup. One installation serv
 organization.
 
 > **The default trusts whoever calls.** With `MODUS_AUTH=none` anyone who can reach the server
-> can act as anyone. Set `MODUS_AUTH=password` for a demo or `MODUS_AUTH=oidc` for real work
-> before other people can reach it.
+> can act as anyone, so the server refuses to start with it anywhere but on loopback. Set
+> `MODUS_AUTH=password` for a demo or `MODUS_AUTH=oidc` for real work before other people can
+> reach it.
 
 Everything else (configuration, TLS, backups, upgrades, air-gapped installs):
 [DEPLOYMENT.md](DEPLOYMENT.md).

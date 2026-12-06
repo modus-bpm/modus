@@ -59,7 +59,9 @@ config:
   timeScale: 1
   # Serve the built studio from the image at `/`.
   serveStudio: true
-  # Extra environment variables for every pod, as Kubernetes env entries.
+  # Extra environment variables for every pod, as Kubernetes env entries. Sign-in goes here
+  # (MODUS_AUTH=password or oidc, the secrets from a Secret): with MODUS_AUTH=none the pods refuse
+  # to start, because anyone who reaches the service could act as anyone. docs/DEPLOYMENT.md, "Helm".
   extraEnv: []
 
 tenancy:

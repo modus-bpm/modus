@@ -14,6 +14,7 @@ describe('configuration', () => {
     const { config } = loadConfig({
       PORT: '9000',
       HOST: '0.0.0.0',
+      MODUS_PUBLISHED_HOST: '127.0.0.1',
       DATA_DIR: '/data',
       TIME_SCALE: '60',
       STATIC_DIR: '',
