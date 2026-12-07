@@ -8,9 +8,10 @@ What to set up before people depend on a Modus BPM server. Each item links to th
 Modus BPM is early. These limits hold today:
 
 - **One installation serves one organization.**
-- **A new server starts with the sample organization and its three applications.** Your own
-  applications sit beside them. Nothing arrives in the samples by themselves, and sample people
-  can be removed, but the sample applications can't be removed from the Studio yet.
+- **A new server starts with the sample organization and its three applications**, unless
+  `MODUS_SAMPLE_DATA=false` is set before its first start. Then it starts with no applications and
+  no people, keeping the starter templates. Nothing arrives in the samples by themselves. Sample
+  people can be removed, and so can a sample application until items have been created in it.
 - **Each server keeps every application's items in memory**, finished ones included. PostgreSQL
   stores them, but it doesn't page them out, so memory grows with the number of items ever made.
   1 GB is plenty for a pilot; watch `modus_items_held` and the process memory (see

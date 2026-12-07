@@ -76,7 +76,9 @@ are kept in the `postgres-data` volume.
   `127.0.0.1` only. The server refuses to start with sign-in off where other machines can reach
   it. [Section 6](#6-put-it-on-a-server) turns sign-in on.
 - The server starts with the same sample organization and applications as the demo, but nothing
-  arrives by itself: items come only from people and programs.
+  arrives by itself: items come only from people and programs. To start with no applications
+  instead, set `MODUS_SAMPLE_DATA=false` before the first start (see
+  [section 5](#5-make-it-yours)).
 
 ## 3. Walk one item through
 
@@ -127,7 +129,12 @@ them, and every server running the design picks them up without a restart.
 ## 5. Make it yours
 
 A new server starts with the sample organization and its three applications. Build your own
-beside them:
+beside them, or start without them: set `MODUS_SAMPLE_DATA=false` before the server's first start
+(in Compose, `MODUS_SAMPLE_DATA=false docker compose up`). That server starts with no applications
+and no people, keeps the starter templates and the services they call, and has one
+**Administrator** to design as. With an identity provider signing people in, it has nobody until
+the people named in `MODUS_OIDC_ADMINS` first sign in, as administrators. The setting counts only
+when the database holds no design yet: on a server that has run before, it changes nothing.
 
 - **An application.** Use the application menu at the top of the Studio, or start from one of the
   ready-made templates on the **Templates** page (grouped by department), so you don't start from
@@ -138,6 +145,8 @@ beside them:
   person needs a **Sign-in name** that matches what your identity provider sends: see
   [AUTHENTICATION.md](AUTHENTICATION.md). Remove the sample people you don't want; the page says
   if a person is still named in a workflow.
+- **Remove what you don't need.** The application menu removes an application, a sample one
+  included, until items have been created in it. Press **Save** to remove it from the server.
 - **How work is handed out.** On each people step, **Who does the work**: load balanced, a queue
   people take work from, a distribution group whose dispatchers hand items out, direct
   assignment, or the person named in one of the item's fields.

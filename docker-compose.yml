@@ -37,6 +37,8 @@ services:
       MODUS_PUBLISHED_HOST: ${MODUS_BIND:-127.0.0.1}
       TIME_SCALE: ${TIME_SCALE:-1}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # `false`: the first start makes an empty design (no applications, the starter templates) instead of the sample organization.
+      MODUS_SAMPLE_DATA: ${MODUS_SAMPLE_DATA:-true}
       # Optional: turns on the language-model assistant (built-in assistant otherwise).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       MODUS_ASSISTANT_MODEL: ${MODUS_ASSISTANT_MODEL:-claude-opus-5-5}

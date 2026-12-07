@@ -97,7 +97,12 @@ export async function saveToServer(quiet = false): Promise<boolean> {
   const now = useDesign.getState().design
   useDesign.getState().setServerDesign(now === sent ? r.design : carryOver(sent, now, r.design).design)
   if (!quiet) {
-    const drafts = changed.filter((p) => p.kind === 'workflow').length
+    // A workflow the server already had is saved as its draft; a new one runs at once, as its version 1.
+    const had = (p: Part) => {
+      const [appId, workflowId] = p.key.slice('wf:'.length).split('/')
+      return [store.base, sent].every((d) => d?.apps.find((a) => a.id === appId)?.workflows.some((w) => w.id === workflowId))
+    }
+    const drafts = changed.filter((p) => p.kind === 'workflow' && had(p)).length
     const rest = changed.length - drafts
     ui.toast(
       `Saved ${describeParts(changed)}.${drafts ? ` ${drafts === 1 ? 'The workflow is' : 'The workflows are'} saved as ${drafts === 1 ? 'a draft' : 'drafts'}: publish to make ${drafts === 1 ? 'it' : 'them'} live.` : ''}${rest ? ' The rest is live now.' : ''}`,
@@ -191,18 +196,21 @@ export function useVersionSim(appId: Id, workflowId: Id): SimState | undefined {
   const ready = useServerDesign((s) => s.status === 'ready')
   const key = `${appId}/${workflowId}`
   const held = useStore(itemsCache, (s) => (s.key === key ? s.sim : undefined))
+  // A workflow not saved to the server yet has no items there: don't ask.
+  const stored = useServerDesign((s) => !!s.base?.apps.find((a) => a.id === appId)?.workflows.some((w) => w.id === workflowId))
   useEffect(() => {
     if (!live || !onServer || !ready) return
+    if (!stored) return void itemsCache.setState({ key, sim: undefined })
     let dropped = false
     designStore
       .getState()
       .items(appId, workflowId)
       .then((sim) => !dropped && itemsCache.setState({ key, sim }))
-      // A workflow not saved to the server yet has no items there.
+      // Gone from the server meanwhile: nothing to count.
       .catch(() => !dropped && itemsCache.setState({ key, sim: undefined }))
     return () => {
       dropped = true
     }
-  }, [live, onServer, ready, appId, workflowId, key, tick, revision])
+  }, [live, onServer, ready, stored, appId, workflowId, key, tick, revision])
   return live && onServer ? held : local
 }

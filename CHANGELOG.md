@@ -13,9 +13,18 @@ entries since your release and see
   identity-provider setups (`docs/AUTHENTICATION.md`), API reference (`docs/API.md`) and
   production checklist (`docs/PRODUCTION.md`).
 - Security policy, code of conduct, issue templates and this changelog.
+- `MODUS_SAMPLE_DATA=false` (Helm: `config.sampleData: false`): a server's first start makes a
+  design with no applications or people instead of the sample organization. It keeps the starter
+  templates and the services they call, and one administrator unless people sign in with OIDC.
+- The Studio's application menu removes an application. A server refuses while the application
+  has items.
 
 ### Fixed
 
+- The Studio no longer hangs on "Loading the server's design…" when the server's design has no
+  applications. The Studio and the Workspace show how to make the first one.
+- Saving a new workflow to a server no longer says it was saved as a draft: a new workflow runs
+  at once, as its version 1.
 - `docker compose up` no longer fails when something on the machine already uses port 5432:
   Compose publishes its PostgreSQL on `POSTGRES_PORT` when set, and otherwise on a free port.
 

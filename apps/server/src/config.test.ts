@@ -47,6 +47,21 @@ describe('configuration', () => {
     expect(() => loadConfig({ DB_DIALECT: 'sybase' })).toThrow(/DB_DIALECT/)
   })
 
+  it('starts with the sample data unless MODUS_SAMPLE_DATA=false', () => {
+    expect(loadConfig({}).config.sampleData).toBe(true)
+    expect(loadConfig({ MODUS_SAMPLE_DATA: 'true' }).config.sampleData).toBe(true)
+    const { config, warnings } = loadConfig({ MODUS_SAMPLE_DATA: 'false' })
+    expect(config.sampleData).toBe(false)
+    expect(warnings).toEqual([])
+    expect(describeConfig(config)).toMatch(/; first start empty;/)
+    expect(describeConfig(loadConfig({}).config)).toMatch(/; first start with the sample data;/)
+    expect(() => loadConfig({ MODUS_SAMPLE_DATA: 'no' })).toThrow(/MODUS_SAMPLE_DATA/)
+    // Signed in by an identity provider, an empty first start has nobody who may sign in unless someone is named.
+    const oidc = { MODUS_AUTH: 'oidc', MODUS_OIDC_ISSUER: 'https://id.example.org/realms/modus', MODUS_OIDC_CLIENT_ID: 'modus', MODUS_PUBLIC_URL: 'https://modus.example.org', MODUS_SESSION_SECRET: 'x'.repeat(32), MODUS_SAMPLE_DATA: 'false' }
+    expect(loadConfig(oidc).warnings).toEqual([expect.stringMatching(/MODUS_OIDC_ADMINS is empty.*MODUS_SAMPLE_DATA=false.*nobody can sign in/)])
+    expect(loadConfig({ ...oidc, MODUS_OIDC_ADMINS: 'a@example.org' }).warnings).toEqual([])
+  })
+
   it('accepts planned modes with a warning', () => {
     const { warnings } = loadConfig({ TENANT_MODE: 'multi', MODUS_ROLES: 'api,realtime', DATABASE_URL: 'postgres://x/y' })
     expect(warnings.join('\n')).toMatch(/TENANT_MODE=multi is planned/)

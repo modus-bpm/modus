@@ -57,6 +57,9 @@ config:
   logLevel: info
   # Simulated minutes per real minute (1 = real time; demos may run faster).
   timeScale: 1
+  # What the first start writes when the database holds no design yet: the sample organization (true),
+  # or no applications or people, with the starter templates (false). Ignored once a design is stored.
+  sampleData: true
   # Serve the built studio from the image at `/`.
   serveStudio: true
   # Extra environment variables for every pod, as Kubernetes env entries. Sign-in goes here
