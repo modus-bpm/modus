@@ -14,6 +14,11 @@ entries since your release and see
   production checklist (`docs/PRODUCTION.md`).
 - Security policy, code of conduct, issue templates and this changelog.
 
+### Fixed
+
+- `docker compose up` no longer fails when something on the machine already uses port 5432:
+  Compose publishes its PostgreSQL on `POSTGRES_PORT` when set, and otherwise on a free port.
+
 ## 0.2.0 (2026-12-06)
 
 The first tagged release: the browser Studio and Workspace, and the server.

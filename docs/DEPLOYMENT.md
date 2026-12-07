@@ -64,7 +64,7 @@ STATIC_DIR=$PWD/apps/studio/dist node apps/server/dist/server.mjs
 The server on a local PostgreSQL (any 16–18; the Compose one is fine):
 
 ```bash
-docker compose up -d postgres                 # PostgreSQL 18 on 127.0.0.1:5432
+POSTGRES_PORT=5432 docker compose up -d postgres   # PostgreSQL 18 on 127.0.0.1:5432
 DB_DIALECT=postgres DATABASE_URL=postgres://modus:modus-dev-only@127.0.0.1:5432/modus \
   pnpm --filter @modus-bpm/server dev
 TEST_DATABASE_URL=postgres://modus:modus-dev-only@127.0.0.1:5432/modus \
@@ -86,7 +86,8 @@ DB_DIALECT=memory docker compose up --no-deps modus   # no database: JSON snapsh
 ```
 
 Compose starts `postgres` (PostgreSQL 18, data in the `postgres-data` volume, published on
-`127.0.0.1:5432`, or `POSTGRES_PORT`) and starts `modus` once Postgres reports healthy, with
+`127.0.0.1:$POSTGRES_PORT`, or when that is unset on a free port Docker picks, so a PostgreSQL
+already on 5432 doesn't stop it; `docker compose port postgres 5432` says which) and starts `modus` once Postgres reports healthy, with
 `DB_DIALECT=postgres` and a `DATABASE_URL` pointing at it. Modus BPM applies its schema migrations
 at startup. The password is a development-only default (`modus-dev-only`); set
 `POSTGRES_PASSWORD` in an untracked `.env` before the volume is first created (it is spliced
