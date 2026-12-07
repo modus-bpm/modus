@@ -44,8 +44,10 @@ export interface RuntimeOptions {
   timeScale?: number
   /** How often the clock moves (timers, escalations, retries). */
   tickMs?: number
-  /** Write the sample design when storage has none (first start). Off: start with an empty design. */
+  /** Write a first design when storage has none (first start). Off: start with an empty design, written by the first save. */
   seedIfEmpty?: boolean
+  /** The design a first start writes: the sample organization unless given (MODUS_SAMPLE_DATA). */
+  firstDesign?: () => Design
   /**
    * Background work that failed: a clock tick or reloading another server's change (both retried), or a
    * subscriber that threw on a change (not retried; the change stands).
@@ -120,16 +122,16 @@ export class Runtime {
   private constructor(private readonly opts: Required<Omit<RuntimeOptions, 'storage'>> & { storage: Storage }) {}
 
   static async create(options: RuntimeOptions): Promise<Runtime> {
-    const rt = new Runtime({ timeScale: 1, tickMs: 1000, seedIfEmpty: true, catchUpBudgetMs: CATCH_UP_BUDGET_MS, onError: (err, during) => console.error(`Runtime ${during} failed:`, err), ...options })
+    const rt = new Runtime({ timeScale: 1, tickMs: 1000, seedIfEmpty: true, firstDesign: seedDesign, catchUpBudgetMs: CATCH_UP_BUDGET_MS, onError: (err, during) => console.error(`Runtime ${during} failed:`, err), ...options })
     const { storage } = rt.opts
     const stored = await storage.designs.current()
     if (stored) {
       rt.design = stored.design
       rt.designRevision = stored.revision
     } else if (rt.opts.seedIfEmpty) {
-      // First start: the sample becomes the stored design. Another server starting at the same moment may
-      // have written it first; either way what storage holds is what runs.
-      await storage.designs.replace(seedDesign(), 0)
+      // First start: the first design (the sample, unless told otherwise) becomes the stored design. Another
+      // server starting at the same moment may have written it first; either way what storage holds is what runs.
+      await storage.designs.replace(rt.opts.firstDesign(), 0)
       const now = (await storage.designs.current())!
       rt.design = now.design
       rt.designRevision = now.revision

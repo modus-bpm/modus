@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FastifyInstance } from 'fastify'
 import { type Design, type Migration, missingSteps, type PublishPreview, publishedVersion, type SimObject, versionUsage, workspaceState } from '@modus-bpm/core'
+import { appFromTemplate, blankApp } from '@modus-bpm/core/model/seed'
 import { memoryStorage } from './adapters/memory'
+import { emptyStart } from './designs'
 import { buildServer } from './http'
 import { Runtime } from './runtime'
 
@@ -195,6 +197,44 @@ describe('saving the design', () => {
     expect((await save('u_avery', d.revision, next)).statusCode).toBe(200)
     expect(rt.design.apps.some((a) => a.id === 'app_fleet')).toBe(false)
     expect((await api.inject({ method: 'GET', url: '/api/apps/app_fleet/overview' })).statusCode).toBe(404)
+  })
+})
+
+describe('a server started without the sample data', () => {
+  it('has an administrator who makes its first application, and may remove one that has no items', async () => {
+    await api.close()
+    await rt.stop()
+    rt = await Runtime.create({ storage: memoryStorage(), firstDesign: () => emptyStart('none') })
+    api = buildServer(rt)
+    const d = await design('u_admin')
+    expect(d.apps).toEqual([])
+    expect(d.users.map((u) => [u.id, u.roles])).toEqual([['u_admin', ['admin']]])
+    expect(d.templates.length).toBeGreaterThan(0)
+
+    // Started from a starter template, with the services it calls already registered.
+    const tpl = d.templates.find((t) => t.nodes.some((n) => n.type === 'auto' && n.data.serviceId))!
+    const app = appFromTemplate(tpl, d)
+    const res = await save('u_admin', d.revision, { ...d, apps: [app, blankApp('Scratch')] })
+    expect(res.statusCode).toBe(200)
+    const wf = app.workflows[0]!
+    const created = await post(`/api/apps/${app.id}/items`, 'u_admin', { workflowId: wf.id, data: {} })
+    expect(created.statusCode).toBe(201)
+
+    // The one without items goes; the one with an item stays.
+    const now = await design('u_admin')
+    const dropped = await save('u_admin', now.revision, { ...now, apps: now.apps.filter((a) => a.name !== 'Scratch') })
+    expect(dropped.statusCode).toBe(200)
+    expect(rt.design.apps.map((a) => a.id)).toEqual([app.id])
+    const refused = await save('u_admin', now.revision + 1, { ...now, apps: [] })
+    expect(refused.statusCode).toBe(409)
+    expect(refused.json().error).toMatch(/has items, so it can’t be removed/)
+  })
+
+  it('has nobody to sign in when an identity provider signs people in: MODUS_OIDC_ADMINS names the first', () => {
+    expect(emptyStart('oidc').users).toEqual([])
+    expect(emptyStart('password').users.map((u) => u.id)).toEqual(['u_admin'])
+    // No sign-in name: nobody can claim the starting administrator through an identity provider later.
+    expect(emptyStart('none').users[0]!.login).toBeUndefined()
   })
 })
 

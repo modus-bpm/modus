@@ -6,6 +6,21 @@
 
 import { z } from 'zod'
 import { activeObjects, type Design, ensureVersions, type Id, layoutProblems, runsIn, type ServiceDef, type SimState, themeProblems, type Workflow } from '@modus-bpm/core'
+import { startingDesign } from '@modus-bpm/core/model/seed'
+
+// ---------- A first start without the sample data ----------
+
+/**
+ * The design a server started with MODUS_SAMPLE_DATA=false writes first: no applications, the starter
+ * templates, and someone who may design. Signed in by an identity provider, the first administrators
+ * come from MODUS_OIDC_ADMINS at their first sign-in; otherwise one Administrator, who has no sign-in
+ * name, so an identity provider configured later can't hand them to anyone.
+ */
+export function emptyStart(signIn: 'none' | 'password' | 'oidc'): Design {
+  const d = startingDesign()
+  if (signIn !== 'oidc') d.users.push({ id: 'u_admin', name: 'Administrator', title: 'Administrator', color: '#2563eb', roles: ['admin'], speed: 1, available: true })
+  return d
+}
 
 /** A save the server won't take: 400 for a broken document, 403 for something the caller may not do, 409 for one that would strand work. */
 export class DesignRefused extends Error {

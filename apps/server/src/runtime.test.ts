@@ -6,6 +6,7 @@ import { seedDesign } from '@modus-bpm/core/model/seed'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { memoryStorage } from './adapters/memory'
 import { type ChangeNotice, type Storage, StorageBusy } from './ports'
+import { emptyStart } from './designs'
 import { Runtime, StorageUnavailable } from './runtime'
 
 const make = (rt: Runtime, n: string, by = 'u_maya') => rt.run('app_invoice', (sim, ctx) => createObject(sim, ctx, 'w_invoice', { f_invno: n }, by))
@@ -41,6 +42,22 @@ describe('runtime', () => {
       await again.stop()
     }
     expect(await storage.designs.revision()).toBe(2)
+  })
+
+  it('writes the first design it is given instead of the sample, at the first start only', async () => {
+    const storage = memoryStorage()
+    const first = await Runtime.create({ storage, firstDesign: () => emptyStart('none') })
+    expect(first.design.apps).toEqual([])
+    expect(first.design.users.map((u) => u.roles)).toEqual([['admin']])
+    expect(first.designRevision).toBe(1)
+    expect((await storage.designs.current())?.design).toEqual(first.design)
+    await first.tick()
+    await first.stop()
+    // Stored now: a start with the sample as its first design runs what is stored.
+    const again = await Runtime.create({ storage })
+    expect(again.design.apps).toEqual([])
+    expect(again.designRevision).toBe(1)
+    await again.stop()
   })
 
   it('starts with an empty design, not the sample, when storage has none and seeding is off', async () => {

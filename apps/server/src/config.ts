@@ -34,6 +34,12 @@ const env = z.object({
   DATA_DIR: z.string().optional(),
   /** Simulated minutes per real minute for timers and due dates. 1 = real time. */
   TIME_SCALE: z.coerce.number().positive().default(1),
+  /**
+   * What a first start writes when storage holds no design yet. `true`: the sample organization and its three
+   * applications. `false`: no applications or people, the starter templates, and (unless MODUS_AUTH=oidc) one
+   * Administrator. Ignored once a design is stored.
+   */
+  MODUS_SAMPLE_DATA: z.enum(['true', 'false']).default('true'),
   /** A built studio (apps/studio/dist) to serve at `/`, with SPA fallback. Unset: API only. */
   STATIC_DIR: z.string().optional(),
   /** Turns on the language-model assistant. Unset: the built-in assistant answers. */
@@ -102,6 +108,8 @@ export interface Config {
   host: string
   dataDir?: string
   timeScale: number
+  /** A first start writes the sample organization (true) or an empty design (false). */
+  sampleData: boolean
   staticDir?: string
   logLevel: (typeof LOG_LEVELS)[number]
   db: { dialect: 'memory' } | { dialect: 'postgres'; url: string; poolMax: number }
@@ -194,7 +202,12 @@ export function loadConfig(
     const allowHttp = e.MODUS_OIDC_ALLOW_HTTP === 'true'
     const admins = (e.MODUS_OIDC_ADMINS ?? '').split(',').map((a) => a.trim()).filter(Boolean)
     mode = { mode: 'oidc', issuer: httpUrl('MODUS_OIDC_ISSUER', e.MODUS_OIDC_ISSUER, allowHttp)!, clientId: e.MODUS_OIDC_CLIENT_ID!, clientSecret: e.MODUS_OIDC_CLIENT_SECRET, claim: e.MODUS_OIDC_CLAIM, scopes: e.MODUS_OIDC_SCOPES, admins, allowHttp, trustEmail: e.MODUS_OIDC_TRUST_EMAIL === 'true' }
-    if (!admins.length) warnings.push('MODUS_OIDC_ADMINS is empty: only people whose sign-in name is already in the design can sign in.')
+    if (!admins.length)
+      warnings.push(
+        e.MODUS_SAMPLE_DATA === 'false'
+          ? 'MODUS_OIDC_ADMINS is empty and MODUS_SAMPLE_DATA=false: on a first start the design has no people, so nobody can sign in. Name the first administrators in MODUS_OIDC_ADMINS.'
+          : 'MODUS_OIDC_ADMINS is empty: only people whose sign-in name is already in the design can sign in.',
+      )
   } else {
     mode = { mode: 'none' }
     // Where other machines could reach it, nobody would have to sign in to act as anyone: refuse to start.
@@ -227,6 +240,7 @@ export function loadConfig(
       host: e.HOST,
       dataDir: e.DATA_DIR,
       timeScale: e.TIME_SCALE,
+      sampleData: e.MODUS_SAMPLE_DATA === 'true',
       staticDir: e.STATIC_DIR,
       logLevel: e.LOG_LEVEL,
       db: e.DB_DIALECT === 'postgres' ? { dialect: 'postgres', url: e.DATABASE_URL!, poolMax: e.DB_POOL_MAX ?? 10 } : { dialect: 'memory' },
@@ -271,5 +285,5 @@ export function describeConfig(c: Config): string {
   const storage = c.db.dialect === 'postgres' ? `postgres → ${dbTarget(c.db.url)} (pool ${c.db.poolMax})` : `memory${c.dataDir ? ` → ${c.dataDir}` : ' (not persisted)'}`
   const a = c.auth.auth
   const signIn = a.mode === 'oidc' ? `oidc → ${new URL(a.issuer).host} (by ${a.claim})` : a.mode
-  return `sign-in ${signIn}${c.auth.tokens.size ? `, ${c.auth.tokens.size} machine token${c.auth.tokens.size === 1 ? '' : 's'}` : ''}; storage ${storage}; studio ${c.staticDir ?? 'not served'}; assistant ${assistant}; tenancy ${c.tenantMode}; time ×${c.timeScale}; webhooks ${c.webhooks.length ? c.webhooks.map(describeEndpoint).join(', ') : 'none'}`
+  return `sign-in ${signIn}${c.auth.tokens.size ? `, ${c.auth.tokens.size} machine token${c.auth.tokens.size === 1 ? '' : 's'}` : ''}; storage ${storage}; studio ${c.staticDir ?? 'not served'}; assistant ${assistant}; tenancy ${c.tenantMode}; first start ${c.sampleData ? 'with the sample data' : 'empty'}; time ×${c.timeScale}; webhooks ${c.webhooks.length ? c.webhooks.map(describeEndpoint).join(', ') : 'none'}`
 }

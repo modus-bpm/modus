@@ -11,6 +11,7 @@ import { memoryStorage } from './adapters/memory'
 import { postgresStorage } from './adapters/postgres'
 import { anthropicModel } from './assistant'
 import { ConfigError, describeConfig, loadConfig } from './config'
+import { emptyStart } from './designs'
 import { buildServer } from './http'
 import type { Storage } from './ports'
 import { Runtime } from './runtime'
@@ -47,6 +48,8 @@ try {
   runtime = await Runtime.create({
     storage,
     timeScale: config.timeScale,
+    // Only when storage holds no design yet: afterwards the stored design is what runs.
+    ...(config.sampleData ? {} : { firstDesign: () => emptyStart(config.auth.auth.mode) }),
     onError: (err, during) => server.log.error({ err }, during === 'subscriber' ? 'A change subscriber failed' : `${during} failed; retrying`),
   })
 } catch (err) {

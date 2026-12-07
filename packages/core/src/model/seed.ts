@@ -813,6 +813,17 @@ export function seedDesign(): Design {
   return { apps: [invoiceApp(), fleetApp(), socApp()], users: seedUsers(), groups: seedGroups(), services: seedServices(), templates: seedTemplates() }
 }
 
+/**
+ * A design without the sample organization: no applications, people or groups. It keeps the starter
+ * templates, and the registered services their automated steps call (their routing reads those
+ * services' outputs), so an organization starting on its own still doesn't start from a blank page.
+ */
+export function startingDesign(): Design {
+  const templates = seedTemplates()
+  const called = new Set(templates.flatMap((t) => t.nodes.flatMap((n) => (n.type === 'auto' && n.data.serviceId ? [n.data.serviceId] : []))))
+  return { apps: [], users: [], groups: [], services: seedServices().filter((s) => called.has(s.id)), templates }
+}
+
 // ---------- Blank templates used by "New ..." buttons ----------
 
 export function blankObjectType(name: string): ObjectType {
