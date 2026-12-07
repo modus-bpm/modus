@@ -12,7 +12,7 @@ entries since your release and see
 - Getting started guide (`docs/GETTING-STARTED.md`), sign-in and integration guide with
   identity-provider setups (`docs/AUTHENTICATION.md`), API reference (`docs/API.md`) and
   production checklist (`docs/PRODUCTION.md`).
-- Security policy, issue templates and this changelog.
+- Security policy, code of conduct, issue templates and this changelog.
 
 ## 0.2.0 (2026-12-06)
 

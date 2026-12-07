@@ -173,7 +173,8 @@ of Appian, Pega, Camunda, ServiceNow, Power Automate, Temporal, n8n and others, 
 
 Questions and ideas go in [Discussions](https://github.com/modus-bpm/modus/discussions), bugs in
 [Issues](https://github.com/modus-bpm/modus/issues). Found a security problem? Please report it
-privately: see [SECURITY.md](SECURITY.md). Updates and
+privately: see [SECURITY.md](SECURITY.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md). Updates and
 short demos are on [X (@modusbpm)](https://x.com/modusbpm), [LinkedIn](https://www.linkedin.com/company/modus-bpm/)
 and the [Modus BPM playlist on YouTube](https://www.youtube.com/playlist?list=PLGVn4__psJD0).
 

@@ -4,7 +4,8 @@ Thanks for helping. Modus BPM is early: the Studio and Workspace work end to end
 and on the server, and the [roadmap](docs/ROADMAP.md) lists what comes next. Questions and ideas
 are welcome in [Discussions](https://github.com/modus-bpm/modus/discussions); bugs go in
 [Issues](https://github.com/modus-bpm/modus/issues). Report security problems privately: see
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](SECURITY.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Set up
 
