@@ -5,11 +5,16 @@ server. This guide covers running it on a laptop, on a single VM, on Kubernetes 
 (SaaS) service, and self-hosted in a closed network. Each section says plainly what works
 today and what is planned.
 
+New here? Start with [GETTING-STARTED.md](GETTING-STARTED.md). Before real work goes on a server,
+go through the [production checklist](PRODUCTION.md). Identity-provider setups (Entra ID, Okta,
+Google, Keycloak) and connecting your own systems are in [AUTHENTICATION.md](AUTHENTICATION.md).
+
 - [What is real today](#what-is-real-today)
 - [Run it locally](#run-it-locally)
 - [A single VM](#a-single-vm)
 - [Kubernetes and SaaS](#kubernetes-and-saas)
 - [Self-hosted and air-gapped](#self-hosted-and-air-gapped)
+- [Webhooks](#webhooks), [Attachments](#attachments), [Sign-in](#sign-in)
 - [Configuration reference](#configuration-reference)
 - [Health and readiness](#health-and-readiness)
 - [Backups and upgrades](#backups-and-upgrades)
@@ -106,9 +111,10 @@ To let other machines reach it, publish it on all interfaces (`-p 8787:8787`, no
 
 The simplest real deployment: one Linux VM with Docker Engine and the Compose plugin.
 
-1. Copy `docker-compose.yml` to the VM (or clone the repository) and point it at the published
-   image instead of building: replace `build: .` with `image: ghcr.io/modus-bpm/modus:main`
-   (or a `sha-…` tag to pin a build).
+1. Copy `docker-compose.yml` to the VM (or clone the repository) and point it at a published
+   release instead of building: in the `modus` service, delete the `build: .` line and set
+   `image: ghcr.io/modus-bpm/modus:0.2.0`. Pin a release like this rather than `latest`, so an
+   upgrade happens when you choose it (see [Backups and upgrades](#backups-and-upgrades)).
 2. Keep secrets out of the file. Put them in a `.env` next to it, readable only by the
    operator (`chmod 600 .env`), or export them in the shell that runs Compose:
    ```bash
@@ -535,7 +541,9 @@ many files, and how large each may be. The server enforces the same limits on ev
 
 ## Sign-in
 
-`MODUS_AUTH` says how the server learns who is calling. Pick by who can reach it.
+`MODUS_AUTH` says how the server learns who is calling. Pick by who can reach it. This section is
+the reference; [AUTHENTICATION.md](AUTHENTICATION.md) walks through it, with a setup for each
+identity provider.
 
 | `MODUS_AUTH` | Who gets in | Who they are | Use it for |
 | --- | --- | --- | --- |
@@ -551,7 +559,7 @@ with a message saying what to set. A proxy in front makes a loopback server reac
 everywhere without the server knowing: turn sign-in on before you add one.
 
 In `password` and `oidc` everything under `/api` needs a sign-in, except the health and
-readiness probes. The Studio itself still loads for anyone: without signing in it is the
+readiness probes and the sign-in routes themselves (`/api/session` and `/api/auth/*`). The Studio itself still loads for anyone: without signing in it is the
 simulation in the browser, with a **Sign in** button that turns on Live.
 
 ### A demo with a shared password

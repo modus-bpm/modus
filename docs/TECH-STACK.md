@@ -1,6 +1,6 @@
 # Technology stack
 
-This is the full stack Modus BPM uses to go from today's prototype to a product that runs as a
+This is the full stack Modus BPM uses to go from today's first release to a product that runs as a
 hosted SaaS or on a laptop. It covers every layer, explains why each piece was chosen, and
 shows where each feature lives. [ARCHITECTURE.md](ARCHITECTURE.md) has the engine semantics,
 data model and request sequences. [DEPLOYMENT.md](DEPLOYMENT.md) has the operator's guide
@@ -45,16 +45,16 @@ data model and request sequences. [DEPLOYMENT.md](DEPLOYMENT.md) has the operato
 | Language | TypeScript 6 everywhere, ESM, strict | Apache-2.0 | In use |
 | Runtime | Node.js LTS (22 in the image today; 24 and then 26 as they become LTS) | MIT | In use |
 | Monorepo | pnpm workspaces | MIT | In use |
-| Engine | `@modus-bpm/core`: deterministic, I/O-free, seeded randomness | Apache-2.0 (ours) | **Prototype complete** |
-| Web app | React 19, Vite 8, Tailwind CSS 4, React Flow 12, Zustand 5, Immer, Lucide icons | MIT | **Prototype complete** |
+| Engine | `@modus-bpm/core`: deterministic, I/O-free, seeded randomness | Apache-2.0 (ours) | **Done** |
+| Web app | React 19, Vite 8, Tailwind CSS 4, React Flow 12, Zustand 5, Immer, Lucide icons | MIT | **Done** |
 | Server state in the browser | TanStack Query (cache, retries, optimistic updates) over the REST API | MIT | Planned (M3) |
-| API | Fastify 5 + zod 4 → OpenAPI 3.1; Server-Sent Events for live updates | MIT | **Skeleton** |
+| API | Fastify 5 + zod 4 (OpenAPI 3.1 planned); Server-Sent Events for live updates | MIT | **First version** |
 | SQL layer | Kysely (typed SQL builder) behind storage ports | MIT | Done for PostgreSQL (M2) |
 | Database | PostgreSQL 16–18 first; SQL Server 2022/2025; Oracle 19c/23ai+ | PostgreSQL / commercial | PostgreSQL done (M2); SQL Server (M6), Oracle (v1.1) planned |
 | Search | Postgres full-text + `pg_trgm` + typed field index; optional `pgvector`; optional OpenSearch 3 | PostgreSQL / Apache-2.0 | Built in the engine; DB-backed planned (M3) |
 | Assistant | Built-in interpreter (offline) + Claude via the Anthropic API with tool use; a pluggable model port | — | Built-in **done**; model path in the server |
 | Messaging | Outbox tables first; NATS JetStream (with its MQTT listener) for event ingest and fan-out | Apache-2.0 | Planned (M4–M5) |
-| Automation | REST/OpenAPI connector, MCP client (TypeScript SDK v2), worker long-poll protocol, JSONata mapping | MIT / Apache-2.0 | Protocol **skeleton** |
+| Automation | REST/OpenAPI connector, MCP client (TypeScript SDK v2), worker long-poll protocol, JSONata mapping | MIT / Apache-2.0 | Worker protocol **done**; connectors planned |
 | Identity | OIDC through `openid-client` (Keycloak bundled for development), a shared password for demos, machine tokens | MIT (openid-client), Apache-2.0 (Keycloak) | **Done** (Entra ID, Okta, Login.gov, SAML, SCIM 2.0: planned) |
 | Files | Local volume (single node) or any S3-compatible store | — | Planned (M2) |
 | Observability | OpenTelemetry (traces, metrics), pino JSON logs, Prometheus, Grafana | Apache-2.0 / MIT / AGPL (Grafana, optional) | Planned |
@@ -133,8 +133,8 @@ the server's design. The engine is identical either way.
 
 ## API edge
 
-The skeleton already has the routes, zod validation, the live stream, health checks and static
-serving; the hardening rows are the target for M2.
+The server already has the routes, zod validation, the live stream, health checks and static
+serving; the hardening rows are the targets still open.
 
 | Concern | Choice |
 | --- | --- |
@@ -153,10 +153,10 @@ read-only reporting layer.
 ## Engine host: from simulator to server
 
 Today the engine keeps the whole organization in one in-memory state (`SimState`). That is ideal
-for simulation and fine for the server skeleton. Production changes how state is *loaded*, not
+for simulation and fine for a server today. Production changes how state is *loaded*, not
 what the engine *decides*:
 
-| | Today (prototype / skeleton) | Production |
+| | Today | Production |
 | --- | --- | --- |
 | Unit of work | The whole state | **One item** (an invoice, an event) and its tokens |
 | Concurrency | One command at a time | One command at a time **per item** (row lock); different items in parallel |
@@ -470,7 +470,7 @@ packages/
   sdk                  worker and API clients, generated from OpenAPI (M4)
 apps/
   studio               React app: Studio + Workspace (exists)
-  server               Fastify server, all roles (exists, skeleton)
+  server               Fastify server, all roles (exists)
 deploy/
   helm/modus           Helm chart
 docker-compose.yml, Dockerfile
@@ -493,7 +493,7 @@ docs/                  architecture, stack, deployment, concepts, roadmap, resea
 
 ## Build order
 
-The milestones in [ARCHITECTURE.md](ARCHITECTURE.md#from-prototype-to-production-milestones)
+The milestones in [ARCHITECTURE.md](ARCHITECTURE.md#from-first-release-to-production-milestones)
 deliver this stack in order: **M1** engine split into per-item commands → **M2** Postgres,
 sign-in and the single image with Compose → **M3** Workspace, search and supervision on the
 server → **M4** automation connectors and worker SDKs → **M5** ingest, analytics, Helm at scale

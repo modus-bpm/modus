@@ -1,0 +1,24 @@
+name: Feature request
+description: Something Modus BPM should do that it doesn't yet.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Open-ended ideas are welcome in Discussions too. Check the roadmap (docs/ROADMAP.md) first; it may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you'd like it to work. A sketch or an example from another tool is welcome.
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Your kind of organization or process, and how many people or items it involves, if it matters.

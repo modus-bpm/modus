@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea
+    url: https://github.com/modus-bpm/modus/discussions
+    about: Ask how to do something, share what you built, or suggest a direction.
+  - name: Security problem
+    url: https://github.com/modus-bpm/modus/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.

@@ -1,4 +1,4 @@
-# @modus-bpm/server (skeleton)
+# @modus-bpm/server
 
 The core engine running **live**: the same code the studio simulates with, behind a REST API.
 No simulated people or arrivals here — people act through the API, and automated steps
@@ -101,7 +101,8 @@ curl -X POST localhost:8787/api/apps/app_invoice/items -H 'x-user-id: u_maya' \
 # (u_avery in the sample) or a person the service lists under "May run its jobs" may.
 curl -X POST localhost:8787/api/jobs/poll -H 'x-user-id: u_avery' -H 'content-type: application/json' \
   -d '{"serviceId":"svc_erp","workerId":"erp-1"}'
-curl -X POST 'localhost:8787/api/jobs/app_invoice:o1~1/complete' -H 'x-user-id: u_avery' -H 'content-type: application/json' \
+# Complete it with the id the poll answered: appId:workItemId:lease, e.g. app_invoice:o1~1:1.
+curl -X POST 'localhost:8787/api/jobs/app_invoice:o1~1:1/complete' -H 'x-user-id: u_avery' -H 'content-type: application/json' \
   -d '{"outputs":{"matched":true}}'
 
 # Or run the example worker, which polls, works and completes jobs for one service

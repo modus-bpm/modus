@@ -4,7 +4,7 @@ What Modus BPM is, how it is built, how its parts connect and how other systems 
 six diagrams. This page is the map; the detail lives in [ARCHITECTURE.md](ARCHITECTURE.md),
 [TECH-STACK.md](TECH-STACK.md) and [DEPLOYMENT.md](DEPLOYMENT.md).
 
-- [What Modus BPM is](#1-what-modus-is)
+- [What Modus BPM is](#1-what-modus-bpm-is)
 - [What surrounds it](#2-what-surrounds-it)
 - [How it is architected](#3-how-it-is-architected)
 - [How the parts connect](#4-how-the-parts-connect)
@@ -176,7 +176,7 @@ The same API the Workspace uses is open to any client: baskets and queues (`…/
 `…/my/queues`), work actions (`…/work/:id/claim · start · save · release · return · delegate`),
 search (`…/search?q=`), the assistant (`…/assistant`) and the design itself (`GET` and `PUT
 /api/design`). The whole surface is listed in
-[ARCHITECTURE.md › API surface](ARCHITECTURE.md#api-surface-v0-implemented-in-the-skeleton).
+[ARCHITECTURE.md › API surface](ARCHITECTURE.md#api-surface-v0-implemented).
 
 ### Run automated steps (the worker job protocol)
 
@@ -314,7 +314,7 @@ Everything else (configuration, TLS, backups, upgrades, air-gapped installs):
 
 | Area | Today | Planned |
 | --- | --- | --- |
-| Engine, Studio, Workspace | Complete as a browser prototype; on a server the Workspace, the Monitor and the designer pages work on live data | Engine split for per-item locking (M1) |
+| Engine, Studio, Workspace | Complete in the browser; on a server the Workspace, the Monitor and the designer pages work on live data | Engine split for per-item locking (M1) |
 | Server | REST API, live stream, worker job protocol, one transaction per command | Roles split across deployments |
 | Storage | PostgreSQL with several replicas; memory for one process | SQL Server (M6), Oracle (v1.1) |
 | Sign-in | None, shared password, OIDC; machine tokens | Claims-based roles, SAML, SCIM |

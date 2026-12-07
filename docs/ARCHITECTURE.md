@@ -29,7 +29,7 @@ production server is the simulator with the simulated parts switched off.
 - [Technology choices](#technology-choices)
 - [Security model](#security-model)
 - [Deployment](#deployment)
-- [From prototype to production: milestones](#from-prototype-to-production-milestones)
+- [From first release to production: milestones](#from-first-release-to-production-milestones)
 - [Decisions and alternatives](#decisions-and-alternatives)
 
 The complete stack, layer by layer, is in [TECH-STACK.md](TECH-STACK.md); running it (Docker,
@@ -47,15 +47,16 @@ packages/core     the model and the engine — no UI, no I/O, deterministic
 apps/studio       React app: Studio (design + administer) and Workspace (do the work)
 apps/server       the engine live behind a REST API, worker job protocol, live stream,
                   search, assistant, supervision; serves the built studio
-templates         the starter library: fifty template files, the format the Studio exports and imports
+templates         the starter library: one template file each, the format the Studio exports and imports
 deploy/helm       Helm chart (Dockerfile and docker-compose.yml at the root)
 docs              architecture, tech stack, deployment, concepts, roadmap, demo, research
 ```
 
-Status today: `core` and `studio` are a complete, browser-only prototype (designs saved in
-the browser; work simulated). `server` is a working skeleton with in-memory storage, used to
-prove the call stack and the worker protocol end to end; it ships as one container image that
-also serves the studio.
+Status today: `core` and `studio` work end to end in the browser (designs saved in the
+browser; work simulated). `server` runs the same engine live, on PostgreSQL or in memory, with
+sign-in, the worker protocol, webhooks and attachments; it ships as one container image that
+also serves the Studio, whose Workspace, Monitor and designer pages then work on the server's
+design and live work.
 
 ## Domain model
 
@@ -174,7 +175,7 @@ serves the Workspace search box, the assistant and the API. The core parses it o
 
 - **In the engine** (`searchItems`): an in-memory index over number, title, every field,
   line-item cells and comments, with ranking, snippets and facets. It powers the browser
-  prototype and small installs.
+  Studio and small installs.
 - **On the server**: Postgres full-text search (`tsvector`, weighted) with `pg_trgm` for typos and
   prefixes, the typed field and row indexes for filters, optional `pgvector` for "similar items",
   and optional OpenSearch for very large tenants. SQL Server Full-Text Search and Oracle Text
@@ -316,7 +317,7 @@ The memory adapter implements the same contract for one process. On disk each ap
 state is a log, one line per commit with the rest of the state and the items it changed,
 rewritten as one full line now and then.
 
-### API surface (v0, implemented in the skeleton)
+### API surface (v0, implemented)
 
 | Area | Endpoints |
 | --- | --- |
@@ -603,13 +604,13 @@ Core server tier feasible; see [backend options](research/backend-options.md#3-m
 
 | Layer | Choice | Status |
 | --- | --- | --- |
-| Engine | Own deterministic TypeScript engine (`@modus-bpm/core`), shared by simulator and server | **Done** (prototype) |
-| Studio + Workspace | React 19, Vite, Tailwind CSS 4, React Flow 12, Zustand | **Done** (prototype) |
-| API edge | Node.js LTS, Fastify 5, zod 4 → OpenAPI 3.1; SSE for live updates | **Skeleton** |
-| Data access | Kysely behind storage ports; contract test suite | **Skeleton** (design, state, event log, projections, outbox; M2) |
+| Engine | Own deterministic TypeScript engine (`@modus-bpm/core`), shared by simulator and server | **Done** |
+| Studio + Workspace | React 19, Vite, Tailwind CSS 4, React Flow 12, Zustand | **Done** |
+| API edge | Node.js LTS, Fastify 5, zod 4; SSE for live updates (OpenAPI 3.1 planned) | **First version** |
+| Data access | Kysely behind storage ports; contract test suite | **Done** for PostgreSQL and memory (design, state, event log, projections, outbox; M2) |
 | Database | PostgreSQL first; SQL Server, then Oracle | PostgreSQL **done** (M2); SQL Server, Oracle planned (M6, v1.1) |
 | Jobs, timers, outbox | Own tables + SKIP LOCKED / READPAST claims | Outbox written (M2) and sent to webhooks, claimed with SKIP LOCKED (**done**); timer claims planned (M3) |
-| Automation | REST/OpenAPI connector; MCP client (TypeScript SDK v2, spec 2026-07-28); long-poll worker protocol (gRPC later); JSONata mapping | Protocol **skeleton**; connectors planned (M4) |
+| Automation | REST/OpenAPI connector; MCP client (TypeScript SDK v2, spec 2026-07-28); long-poll worker protocol (gRPC later); JSONata mapping | Worker protocol **done**; connectors planned (M4) |
 | Event ingest | NATS JetStream (incl. MQTT listener); Kafka connector optional | Planned (M5) |
 | Identity | Sign-in as a setting: none, a shared password, or OIDC (`openid-client`; tested against Keycloak); machine tokens | **Done** |
 | Identity, later | OIDC against Entra ID, Okta, Login.gov; roles and groups from claims; SAML; SCIM 2.0 group sync | Planned (M2–M6) |
@@ -681,7 +682,7 @@ The plan is `tenant_id` in every key and query, enforced by the ports, with Post
 security as defense in depth for a hosted edition and database-per-tenant for customers who need
 hard separation.
 
-## From prototype to production: milestones
+## From first release to production: milestones
 
 | | Milestone | Exit criteria |
 | --- | --- | --- |
