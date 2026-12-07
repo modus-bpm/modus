@@ -141,7 +141,7 @@ the Modus BPM logo in the top bar returns to the front page.
 
 ## 9. Build with blocks
 
-1. **Templates**: a starter library of fifty workflows by department ([the list](TEMPLATES.md)).
+1. **Templates**: a starter library of ready-made workflows by department ([the list](TEMPLATES.md)).
    Filter to *Government and public safety*, or search for *vendor*. **New application** starts an
    application from a template, with its own object type and the workflow as its process: pick a
    group for each people step and press **Run simulation**. *Use in this app* maps the template's

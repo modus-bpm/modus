@@ -8,13 +8,12 @@ the work.
 
 <p>
   <a href="https://modus-bpm.github.io/modus/"><b>Try the live demo</b></a> ·
-  <a href="docs/DEMO.md">Demo script</a> ·
-  <a href="docs/CONCEPTS.md">Concepts</a> ·
-  <a href="docs/TEMPLATES.md">Templates</a> ·
-  <a href="docs/PLATFORM-OVERVIEW.md">Platform overview</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="docs/TECH-STACK.md">Tech stack</a> ·
+  <a href="docs/GETTING-STARTED.md"><b>Get started</b></a> ·
+  <a href="docs/AUTHENTICATION.md">Sign-in and integration</a> ·
+  <a href="docs/API.md">API</a> ·
   <a href="docs/DEPLOYMENT.md">Deploy</a> ·
+  <a href="docs/PRODUCTION.md">Production checklist</a> ·
+  <a href="docs/CONCEPTS.md">Concepts</a> ·
   <a href="docs/ROADMAP.md">Roadmap</a>
 </p>
 
@@ -110,26 +109,47 @@ they changed something.
 | **Fleet Vehicle Requests** | Cascading lists, dispatched reviews, and a purchase subflow that asks three dealers in parallel and continues after **two of three** reply. |
 | **Video Security Operations** | 120 camera events an hour screened by a **GPU worker pool**, four enrichment checks in parallel (watchlist over **MCP**, adjacent cameras, clip export, an **AI agent**), watch commanders dispatching officers, and an incident-report subflow that goes back to the officer who responded. |
 
-## Run it
+## Get started
+
+**In your browser, nothing to install:** the [live demo](https://modus-bpm.github.io/modus/)
+runs the Studio and the Workspace on a simulated sample organization.
+
+**On your machine, one command** (Docker): the server, with the Studio and the API on one port.
 
 ```bash
+docker run --rm -p 127.0.0.1:8787:8787 -e MODUS_PUBLISHED_HOST=127.0.0.1 ghcr.io/modus-bpm/modus:0.2.0
+```
+
+Open http://localhost:8787. Sign-in is off, so it only answers this machine. With PostgreSQL, the
+way you'd run it for real: clone this repository and run `docker compose up --build`.
+
+**Then follow [GETTING-STARTED.md](docs/GETTING-STARTED.md)**: walk an item through a process,
+answer an automated step with your own worker, publish a change, set it up for your organization
+and put it on a server with sign-in.
+
+## Documentation
+
+| You want to | Read |
+| --- | --- |
+| Try it and learn your way around | [Getting started](docs/GETTING-STARTED.md) · [Demo script](docs/DEMO.md) · [Concepts](docs/CONCEPTS.md) · [Templates](docs/TEMPLATES.md) |
+| Sign people in with your identity provider (Entra ID, Okta, Google, Keycloak...) | [Sign-in and connecting your systems](docs/AUTHENTICATION.md) |
+| Connect your applications, workers and webhooks | [API reference](docs/API.md) · [Platform overview](docs/PLATFORM-OVERVIEW.md) |
+| Deploy it with Docker, Compose or Kubernetes | [Deployment](docs/DEPLOYMENT.md) · [Production checklist](docs/PRODUCTION.md) |
+| Understand how it works inside | [Architecture](docs/ARCHITECTURE.md) · [Tech stack](docs/TECH-STACK.md) |
+| See what's built and what's next | [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md) |
+
+## Develop
+
+```bash
+corepack enable                            # pnpm 11; needs Node.js 22+
 pnpm install
-pnpm dev                                   # studio at http://localhost:5180
+pnpm dev                                   # the Studio at http://localhost:5180 (simulation in the browser)
+pnpm --filter @modus-bpm/server dev        # the API at http://127.0.0.1:8787/api
 pnpm test                                  # engine and server tests
-pnpm --filter @modus-bpm/server dev      # the API at http://127.0.0.1:8787/api
 pnpm build:standalone                      # one self-contained HTML file (double-click to open)
 ```
 
-Requires Node.js 22+ and pnpm 11 (`corepack enable`).
-
-Or run the whole product — API and studio on one port — in a container:
-
-```bash
-docker compose up                          # http://localhost:8787
-```
-
-[DEPLOYMENT.md](docs/DEPLOYMENT.md) covers Docker, Compose, the Helm chart for Kubernetes and
-SaaS, and every configuration setting.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the rest.
 
 ## How it is built
 
@@ -143,17 +163,18 @@ docs            architecture, tech stack, deployment, concepts, roadmap, demo sc
 ```
 
 The engine that simulates in the browser is the engine the server runs; the server simply
-switches off the simulated people and turns automated steps into jobs for real workers. The
-plan to production — PostgreSQL first, then SQL Server and Oracle behind the same storage
-ports, OIDC sign-in, MCP and REST connectors, stream ingest — is in
-[ARCHITECTURE.md](docs/ARCHITECTURE.md); every layer of the stack, from React to Postgres
-search to the SaaS control plane, is in [TECH-STACK.md](docs/TECH-STACK.md). Both are backed by a [competitive analysis](docs/research/competitive-analysis.md)
+switches off the simulated people and turns automated steps into jobs for real workers. How it
+fits together, and the milestones ahead, are in [ARCHITECTURE.md](docs/ARCHITECTURE.md); every
+layer of the stack is in [TECH-STACK.md](docs/TECH-STACK.md). Both are backed by a [competitive analysis](docs/research/competitive-analysis.md)
 of Appian, Pega, Camunda, ServiceNow, Power Automate, Temporal, n8n and others, and a survey of
 [backend options](docs/research/backend-options.md).
 
 ## Follow along
 
-Questions and ideas go in [Discussions](https://github.com/modus-bpm/modus/discussions). Updates and
+Questions and ideas go in [Discussions](https://github.com/modus-bpm/modus/discussions), bugs in
+[Issues](https://github.com/modus-bpm/modus/issues). Found a security problem? Please report it
+privately: see [SECURITY.md](SECURITY.md). Everyone taking part follows the
+[code of conduct](CODE_OF_CONDUCT.md). Updates and
 short demos are on [X (@modusbpm)](https://x.com/modusbpm), [LinkedIn](https://www.linkedin.com/company/modus-bpm/)
 and the [Modus BPM playlist on YouTube](https://www.youtube.com/playlist?list=PLGVn4__psJD0).
 
