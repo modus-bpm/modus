@@ -202,12 +202,22 @@ function serveStudio(app: FastifyInstance, dir: string) {
 export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInstance {
   const app = Fastify({ logger: opts.logger ?? (process.env.NODE_ENV !== 'test' ? { level: 'info' } : false) })
 
-  app.setErrorHandler((err, _req, reply) => {
+  app.setErrorHandler((err, req, reply) => {
     if (err instanceof NotFound) return reply.code(404).send({ ok: false, error: err.message })
     if (err instanceof Unauthorized) return reply.code(401).send({ ok: false, error: err.message })
     if (err instanceof DesignRefused) return reply.code(err.status).send({ ok: false, error: err.message })
     if (err instanceof FilesRefused) return reply.code(400).send({ ok: false, error: err.message })
-    if ((err as { statusCode?: number }).statusCode === 413) return reply.code(413).send({ ok: false, error: `That is larger than the server takes (${fileSettings.maxMb} MB for a file).` })
+    const status = (err as { statusCode?: number }).statusCode
+    if (status === 413) {
+      // A file upload has its own limit; any other body, its route's (1 MB unless the route says more).
+      if (req.routeOptions.url === '/api/apps/:app/files') return reply.code(413).send({ ok: false, error: `That is larger than the server takes (${fileSettings.maxMb} MB for a file).` })
+      const mb = Math.round((req.routeOptions.bodyLimit ?? 1024 * 1024) / 1024 / 102.4) / 10
+      return reply.code(413).send({ ok: false, error: `That request is larger than the server takes (${mb} MB).` })
+    }
+    // A body the server couldn't read is the caller's mistake, not ours.
+    const code = (err as { code?: string }).code
+    if (code === 'FST_ERR_CTP_EMPTY_JSON_BODY') return reply.code(400).send({ ok: false, error: 'The request body is empty, but its content-type says JSON.' })
+    if (code === 'FST_ERR_CTP_INVALID_JSON_BODY' || (status === 400 && err instanceof SyntaxError)) return reply.code(400).send({ ok: false, error: 'The request body isn’t valid JSON.' })
     // The revision now stored, so the Studio can load it and carry its changes over.
     if (err instanceof DesignConflict) return reply.code(409).send({ ok: false, error: err.message, revision: err.revision })
     if (err instanceof StorageUnavailable) {
@@ -220,6 +230,8 @@ export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInsta
       return reply.code(503).send({ ok: false, error: err.message })
     }
     if (err instanceof z.ZodError) return reply.code(400).send({ ok: false, error: 'Invalid request', issues: err.issues })
+    // Fastify's own refusals (an unsupported content-type and the like) keep their status and message.
+    if (status && status >= 400 && status < 500 && code?.startsWith('FST_')) return reply.code(status).send({ ok: false, error: (err as Error).message })
     reply.log.error(err)
     return reply.code(500).send({ ok: false, error: 'Unexpected error' })
   })
@@ -1043,7 +1055,8 @@ export function buildServer(rt: Runtime, opts: ServerOptions = {}): FastifyInsta
   })
 
   // ----- Workers: the job protocol for registered services ("devices") -----
-  // Job ids are "<appId>:<workItemId>" because services are shared by every application.
+  // Job ids are "<appId>:<workItemId>:<lease>": services are shared by every application, and an
+  // answer counts only under the lease it was taken with.
 
   const pollBody = z.object({ serviceId: z.string(), workerId: z.string(), max: z.number().int().min(1).max(100).default(1), leaseSeconds: z.number().int().min(5).max(3600).default(300) })
   // A job's outputs are written onto the item and can route it, so only the service's own workers
