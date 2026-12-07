@@ -89,8 +89,11 @@ export function TemplatesView() {
     ui.setView('workflow')
     ui.setWorkflow(made.workflows[0]!.id)
     const people = made.workflows[0]!.nodes.filter((n) => n.type === 'user').length
+    const who = `Pick who does ${people === 1 ? 'its people step' : `each of its ${people} people steps`}`
     toast(
-      `Created the “${made.name}” application. Pick who does ${people === 1 ? 'its people step' : `each of its ${people} people steps`}, publish, then press Run simulation to watch work move through it.`,
+      useDesign.getState().source === 'server'
+        ? `Created the “${made.name}” application. ${who}, then press Save to put it on the server.`
+        : `Created the “${made.name}” application. ${who}, publish, then press Run simulation to watch work move through it.`,
       'success',
     )
   }
@@ -123,7 +126,7 @@ export function TemplatesView() {
         <div className="min-w-0">
           <h1 className="text-base font-semibold text-slate-900">Templates</h1>
           <p className="text-xs text-slate-500">
-            {plural(templates.length, 'workflow')} shared by every application. Find the one closest to your process, look at its steps, and use it in {app?.name ?? 'this application'}.
+            {plural(templates.length, 'workflow')} shared by every application. Find the one closest to your process, look at its steps, and {app ? `use it in ${app.name}` : 'start an application from it'}.
           </p>
         </div>
         <div className="flex-1" />
@@ -235,7 +238,7 @@ export function TemplatesView() {
                         t={t}
                         activeTag={tag}
                         onTag={setTag}
-                        onUse={() => setUsing(t.id)}
+                        onUse={app ? () => setUsing(t.id) : undefined}
                         onStart={() => startApp(t)}
                         onDuplicate={() => duplicate(t)}
                         onEdit={() => setEditing(t.id)}
@@ -288,7 +291,8 @@ function TemplateCard({
   t: Template
   activeTag: string | null
   onTag: (tag: string | null) => void
-  onUse: () => void
+  /** Unset without an application to use it in. */
+  onUse?: () => void
   onStart: () => void
   onDuplicate: () => void
   onEdit: () => void
@@ -362,10 +366,12 @@ function TemplateCard({
         )}
       </div>
       <div className="flex items-center gap-1 border-t border-slate-100 px-3 py-2">
-        <Button variant="primary" size="sm" onClick={onUse}>
-          Use in this app
-        </Button>
-        <Button variant="secondary" size="sm" onClick={onStart} title={`Start a new application with its own ${t.item?.one.toLowerCase() ?? 'request'} type and this workflow`}>
+        {onUse && (
+          <Button variant="primary" size="sm" onClick={onUse}>
+            Use in this app
+          </Button>
+        )}
+        <Button variant={onUse ? 'secondary' : 'primary'} size="sm" onClick={onStart} title={`Start a new application with its own ${t.item?.one.toLowerCase() ?? 'request'} type and this workflow`}>
           New application
         </Button>
         <div className="flex-1" />

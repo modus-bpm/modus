@@ -21,23 +21,24 @@ import {
   RotateCcw,
   Settings2,
   ShieldCheck,
+  Trash2,
   Upload,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { PRODUCT } from '../brand'
 import { GitHubMark } from './GitHubMark'
 import { SignIn } from './SignIn'
-import { blankApp } from '@modus-bpm/core/model/seed'
 import type { Design } from '@modus-bpm/core/model/types'
 import { formatClock, formatDuration } from '@modus-bpm/core/model/util'
 import { useApp, useDesign } from '../store/design'
 import { discardUnsaved, saveToServer, unsavedParts, useServerDesign, useServerDesignMode, useUnsavedCount } from '../features/design/server'
 import { isLive } from '../features/monitor/source'
 import { useLive } from '../server/useLive'
+import { NewAppModal, RemoveAppModal } from '../features/apps/AppDialogs'
 import { SPEEDS, useSim, useSimView } from '../store/sim'
 import { type Mode, useUi, type View } from '../store/ui'
 import { useWorkspaceLook } from '../features/branding/look'
-import { Button, cx, Field, Input, Modal, Segmented, Textarea, Toggle } from './ui'
+import { Button, cx, Segmented, Toggle } from './ui'
 
 const NAV: Array<{ view: View; label: string; icon: typeof GitBranch }> = [
   { view: 'workflow', label: 'Workflows', icon: GitBranch },
@@ -207,6 +208,7 @@ function AppSwitcher() {
   const app = useApp(appId)
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [removing, setRemoving] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useClickOutside(ref, () => setOpen(false))
 
@@ -220,8 +222,8 @@ function AppSwitcher() {
         <AppWindow size={15} style={{ color: app?.color }} />
         <span className="leading-tight">
           <span className="block text-[10px] font-medium tracking-wide text-slate-400 uppercase">Application</span>
-          <span className="block max-w-[140px] truncate text-sm font-semibold text-slate-800 min-[1200px]:max-w-[190px]" title={app?.name}>
-            {app?.name}
+          <span className={cx('block max-w-[140px] truncate text-sm font-semibold min-[1200px]:max-w-[190px]', app ? 'text-slate-800' : 'text-slate-400')} title={app?.name}>
+            {app?.name ?? 'None yet'}
           </span>
         </span>
         <ChevronDown size={14} className="ml-1 text-slate-400" />
@@ -257,56 +259,23 @@ function AppSwitcher() {
           >
             <Plus size={15} /> New application
           </button>
+          {app && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setRemoving(true)
+              }}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium text-rose-600 hover:bg-rose-50"
+            >
+              <Trash2 size={15} /> Remove {app.name}…
+            </button>
+          )}
         </div>
       )}
       <NewAppModal open={creating} onClose={() => setCreating(false)} />
+      <RemoveAppModal app={app} open={removing} onClose={() => setRemoving(false)} />
     </div>
-  )
-}
-
-function NewAppModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const create = () => {
-    const app = blankApp(name.trim() || 'New application')
-    app.description = description.trim()
-    useDesign.getState().update((d) => {
-      d.apps.push(app)
-    })
-    useUi.getState().setApp(app.id)
-    useUi.getState().setView('types')
-    useUi.getState().toast(`Created “${app.name}”. Start by designing its object type.`, 'success')
-    setName('')
-    setDescription('')
-    onClose()
-  }
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="New application"
-      subtitle="An application bundles object types, lists and the workflows that move them."
-      width={480}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={create}>
-            Create application
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <Field label="Name">
-          <Input autoFocus value={name} placeholder="e.g. Contract Review" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
-        </Field>
-        <Field label="Description">
-          <Textarea value={description} placeholder="What business process does it automate?" onChange={(e) => setDescription(e.target.value)} />
-        </Field>
-      </div>
-    </Modal>
   )
 }
 
@@ -314,6 +283,9 @@ function NewAppModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 function SimOrLive() {
   const live = useLive(isLive)
   const onServer = useUi((s) => s.mode === 'workspace' || (s.mode === 'studio' && s.view === 'monitor'))
+  // Nothing to simulate until there is an application.
+  const hasApp = !!useApp(useUi((s) => s.appId))
+  if (!hasApp) return null
   if (!live || !onServer) return <SimControls />
   return (
     <button

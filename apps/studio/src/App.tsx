@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { NoApplications } from './features/apps/NoApplications'
 import { Shell } from './components/Shell'
 import { Themed } from './components/Themed'
 import { Toaster } from './components/Toaster'
@@ -20,7 +21,10 @@ import { LandingPage } from './features/home/LandingPage'
 import { useDesign } from './store/design'
 import { useRoute } from './store/route'
 import { useSim } from './store/sim'
-import { useUi } from './store/ui'
+import { useUi, type View } from './store/ui'
+
+/** Studio pages about the whole design, not one application: they open while there are no applications. */
+const WITHOUT_APP: View[] = ['org', 'integrations', 'templates']
 
 export function App() {
   const view = useUi((s) => s.view)
@@ -52,11 +56,17 @@ export function App() {
   }, [appId])
 
   if (!route) return <LandingPage />
-  if (!apps.some((a) => a.id === appId)) return null
+  const hasApp = apps.some((a) => a.id === appId)
+  const noApps = apps.length === 0
+  // Without the open application (another is chosen above, a moment later) the page waits. The shell
+  // stays either way: in Live it holds the server's design, and taking it down would let go of it.
+  const page = hasApp || (noApps && mode === 'studio' && WITHOUT_APP.includes(view))
 
   const content = (
     <>
-      {mode === 'workspace' ? (
+      {noApps && !page ? (
+        <NoApplications workspace={mode === 'workspace'} />
+      ) : !page ? null : mode === 'workspace' ? (
         <WorkspaceView />
       ) : (
         <>
@@ -71,9 +81,13 @@ export function App() {
           {view === 'scenarios' && <ScenariosView />}
         </>
       )}
-      <ObjectDrawer />
-      <VersionDialogs />
-      <CreateObjectModal />
+      {hasApp && (
+        <>
+          <ObjectDrawer />
+          <VersionDialogs />
+          <CreateObjectModal />
+        </>
+      )}
       <Toaster />
     </>
   )
