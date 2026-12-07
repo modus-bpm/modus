@@ -97,8 +97,9 @@ services:
       # Development only; set your own in .env.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-modus-dev-only}
     ports:
-      # For psql and `pnpm test:pg` from the host; POSTGRES_PORT moves it off a local server's 5432.
-      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+      # For psql and `pnpm test:pg` from the host, on POSTGRES_PORT (e.g. 5432). Unset: a free port Docker
+      # picks (`docker compose port postgres 5432` says which), so a local server on 5432 doesn't stop `up`.
+      - '127.0.0.1:${POSTGRES_PORT:-}:5432'
     volumes:
       # Postgres 18 images keep data under /var/lib/postgresql/18/docker.
       - postgres-data:/var/lib/postgresql
